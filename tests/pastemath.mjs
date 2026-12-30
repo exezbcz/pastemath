@@ -189,6 +189,53 @@ const cases = {
     },
     fixed: [true, `${LINE}!`, 0],
   },
+  "the page changes the text and the selection with a textarea's own methods": {
+    run: async (tab) => {
+      const box = (does) => tab.evaluate(`(() => { const box = document.querySelector("#plain"); ${does}; return [box.selectionStart, box.selectionEnd]; })()`), seen = [];
+      await copy(tab, "#line"); await paste(tab, "#plain"); if (!(await value(tab, "#plain")).startsWith(LINE)) await tab.evaluate((line) => (document.querySelector("#plain").value = line), LINE);
+      seen.push(await box(`box.setRangeText("Y", 0, 0, "end")`)); await tab.keyboard.type("!"); seen.push(await box(`box.setSelectionRange(5, 2)`), await box(`box.setSelectionRange(0, 6); box.setRangeText("So the", 2, 5)`), await box(`box.setRangeText("Z")`), await box(`box.setRangeText("ab", 1, 1, "select")`));
+      return [seen, await value(tab, "#plain")];
+    },
+    fixed: [[[1, 1], [2, 2], [0, 9], [0, 1], [1, 3]], `Zab${LINE.slice(4)}`], same: true,
+  },
+  "a page that refuses a letter is asked": {
+    run: async (tab) => { await tab.evaluate(() => document.querySelector("#plain").addEventListener("beforeinput", (e) => e.data === "q" && e.preventDefault())); await copy(tab, "#line"); await paste(tab, "#plain"); await tab.keyboard.type("qaq"); return /[^q]a$/u.test(await value(tab, "#plain")); },
+    fixed: true, same: true,
+  },
+  "a form that is locked as a whole": {
+    run: async (tab) => {
+      await tab.evaluate(() => { const box = document.querySelector("#plain").parentElement, form = document.createElement("fieldset"); box.replaceWith(form); form.append(box); });
+      await copy(tab, "#line"); await paste(tab, "#plain"); const before = await value(tab, "#plain"); await tab.evaluate(() => (document.querySelector("fieldset").disabled = true)); await tab.waitForTimeout(50);
+      await press(tab, "Meta+v", "a"); return (await value(tab, "#plain")) === before;
+    },
+    fixed: true, same: true,
+  },
+  "a hidden formula is not copied": {
+    run: async (tab) => { await tab.evaluate(() => (document.querySelector("#line .katex").style.display = "none")); await copy(tab, "#line"); await paste(tab, "#plain"); return value(tab, "#plain"); },
+    fixed: LINE.replace("$ax^2+bx+c=0$ ", ""),
+  },
+  "LaTeX that ends with a space of its own": {
+    run: async (tab) => { await tab.evaluate(() => (document.querySelector("#line annotation").textContent = "x\\ ")); await copy(tab, "#line"); await paste(tab, "#plain"); return [await value(tab, "#plain"), await drawn(tab)]; },
+    fixed: [LINE.replace("ax^2+bx+c=0", "x"), 2],
+  },
+  "a copy from the box shows on a page that doesn't know the formula": {
+    run: async (tab) => {
+      await copy(tab, "#line"); await paste(tab, "#plain"); await press(tab, "Meta+a");
+      const data = await tab.evaluate(() => { const clipboardData = new DataTransfer(); document.activeElement.dispatchEvent(new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true })); return Object.fromEntries([...clipboardData.types].map((type) => [type, clipboardData.getData(type)])); });
+      const on = await tab.evaluate(() => "off" in window); await tab.reload(); if (on) await tab.waitForFunction("window.off"); await tab.evaluate(() => document.querySelector("#answer").remove()); await drop(tab, "#plain", data);
+      return [await value(tab, "#plain"), await drawn(tab)];
+    },
+    fixed: [LINE, 2],
+  },
+  "LaTeX with brackets: rows with their own height, and brackets that never close": {
+    options: "{ render: (tex, element) => (element.textContent = tex) }",
+    run: async (tab) => {
+      await drop(tab, "#plain", { "text/plain": "a \\[x \\\\[2pt] y\\] b \\(z\\)" }); const shown = await tab.evaluate(() => [...document.querySelectorAll("[data-pastemath=field] [data-pastemath]")].map((f) => f.textContent));
+      const ms = await tab.evaluate((text) => { const clipboardData = new DataTransfer(); clipboardData.setData("text/plain", text); const box = document.querySelector("#fixed"), start = performance.now(); box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })); return performance.now() - start; }, "\\(".repeat(64000) + "\\[".repeat(64000));
+      return [shown, ms < 300 || Math.round(ms)];
+    },
+    fixed: [["x \\\\[2pt] y", "z"], true],
+  },
   "four hundred formulas": {
     run: async (tab) => {
       await tab.evaluate(() => { const line = document.querySelector("#line"); for (let i = 0; i < 199; i++) line.after(line.cloneNode(true)); });
@@ -228,4 +275,6 @@ const test = async (name) => {
   await browser.close();
   return lines;
 };
-for (const lines of await Promise.all(["chromium", "webkit", "firefox"].map(test))) console.log(lines.join("\n"));
+const all = await Promise.all(["chromium", "webkit", "firefox"].map(test));
+for (const lines of all) console.log(lines.join("\n"));
+if (all.every((lines) => lines[0].endsWith("NOT TESTED"))) throw new Error("No browser started, so nothing was tested. Run: npx playwright install chromium webkit");

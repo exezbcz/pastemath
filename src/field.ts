@@ -1,4 +1,4 @@
-import { split, type Latex } from "./formula";
+import { pack, split, type Latex } from "./formula";
 
 export type Draw = (latex: Latex) => Element | null;
 
@@ -86,7 +86,7 @@ export class Field {
     });
     // The caret is in the layer. Moving the textarea's own would take it away from there in WebKit
     const caret = (which: "from" | "to") => ({ configurable: true, get: () => this.state()[which], set: (at: number) => this.select(...(which === "from" ? [at, Math.max(at, this.state().to)] : [Math.min(at, this.state().from), at]) as [number, number]) });
-    Object.defineProperties(area, { selectionStart: caret("from"), selectionEnd: caret("to"), setSelectionRange: { configurable: true, value: (from: number, to: number) => this.select(from, to) } });
+    Object.defineProperties(area, { selectionStart: caret("from"), selectionEnd: caret("to"), setSelectionRange: { configurable: true, value: (from: number, to: number) => this.select(Math.min(from, to), to) }, setRangeText: { configurable: true, value: (...change: Parameters<Field["setRange"]>) => this.setRange(...change) } });
 
     for (const name of ["-webkit-text-fill-color", "min-height", "max-height", "overflow", "outline", "outline-offset", "box-shadow", "border-color"]) this.before.push([name, area.style.getPropertyValue(name), area.style.getPropertyPriority(name)]);
     area.style.setProperty("-webkit-text-fill-color", "transparent", "important");
@@ -112,7 +112,7 @@ export class Field {
     this.resized = new view.ResizeObserver(() => (area.isConnected ? this.place() : this.close()));
     for (const box of [area, area.parentElement!, area.offsetParent]) if (box) this.resized.observe(box);
     this.changed = new view.MutationObserver(() => (layer.contentEditable = this.locked ? "false" : "plaintext-only"));
-    this.changed.observe(area, { attributes: true, attributeFilter: ["disabled", "readonly"] });
+    for (let box: Element | null | undefined = area; box; box = box.parentElement?.closest("fieldset")) this.changed.observe(box, { attributes: true, attributeFilter: ["disabled", "readonly"] });
     this.show(this.history[0]!);
     if (area.ownerDocument.activeElement === area) this.focus();
   }
@@ -123,6 +123,19 @@ export class Field {
     const { maxLength } = this.area;
     const fits = maxLength < 0 ? text : text.slice(0, Math.max(0, maxLength - value.length + to - from));
     if (fits || from !== to) this.apply({ value: value.slice(0, from) + fits + value.slice(to), from: from + fits.length, to: from + fits.length });
+  }
+
+  /** What a textarea's own setRangeText does. */
+  private setRange(text: string, start?: number, end?: number, mode: SelectionMode = "preserve"): void {
+    const { area } = this;
+    const { value, from, to } = this.state();
+    const [first, last] = [Math.min(start ?? from, value.length), Math.min(end ?? to, value.length)];
+    const stop = first + text.length;
+    const keep = (at: number, inside: number) => (at > last ? at + stop - last : at > first ? inside : at);
+    area.value = value.slice(0, first) + text + value.slice(last);
+    // By now the textarea may be on its own again
+    if (mode === "preserve") area.setSelectionRange(keep(from, first), keep(to, stop));
+    else area.setSelectionRange(mode === "end" ? stop : first, mode === "start" ? first : stop);
   }
 
   /** Takes away what is selected, or the formula or line break beside the caret. In the middle of text, that is left to the browser. */
@@ -143,7 +156,7 @@ export class Field {
     const { from, to } = active ? this.state() : this.history[this.at]!;
     if (this.own) Object.defineProperty(area, "value", this.own);
     else delete (area as Partial<HTMLTextAreaElement>).value;
-    for (const name of ["selectionStart", "selectionEnd", "setSelectionRange"]) delete (area as unknown as Record<string, unknown>)[name];
+    for (const name of ["selectionStart", "selectionEnd", "setSelectionRange", "setRangeText"]) delete (area as unknown as Record<string, unknown>)[name];
     for (const [name, value, priority] of this.before) area.style.setProperty(name, value, priority);
     if (!area.getAttribute("style")) area.removeAttribute("style");
     if (this.tabIndex === null) area.removeAttribute("tabindex");
@@ -168,7 +181,7 @@ export class Field {
   }
 
   private get locked(): boolean {
-    return this.area.disabled || this.area.readOnly;
+    return this.area.matches(":disabled") || this.area.readOnly;
   }
 
   private remember(state: State, typing: boolean): void {
@@ -332,6 +345,9 @@ export class Field {
   /** What browsers do in different ways, or wrong beside a formula, is done here. The rest is theirs, so that spelling and other keyboards work. */
   private beforeInput(event: InputEvent): void {
     const { inputType: type } = event;
+    event.stopPropagation();
+    // The page may not want it
+    if (!this.area.dispatchEvent(new InputEvent("beforeinput", event)) || !this.open) return event.preventDefault();
     const { from, to } = this.state();
     if (event.isComposing) return;
     if (type === "insertParagraph" || type === "insertLineBreak") this.insert("\n");
@@ -368,7 +384,17 @@ export class Field {
     const { value, from, to } = this.state();
     if (!event.clipboardData || from === to) return;
     event.preventDefault();
-    event.clipboardData.setData("text/plain", value.slice(from, to));
+    const text = value.slice(from, to);
+    const doc = this.area.ownerDocument.implementation.createHTMLDocument("");
+    for (const part of split(text)) {
+      const math = typeof part === "string" ? null : this.draw(part);
+      const piece = doc.createElement("span");
+      piece.innerText = typeof part === "string" ? part : part.source;
+      if (math) pack(piece, math);
+      doc.body.append(piece);
+    }
+    event.clipboardData.setData("text/plain", text);
+    if (doc.querySelector("[data-pastemath]")) event.clipboardData.setData("text/html", doc.body.innerHTML);
     if (event.type === "cut") this.erase(1);
   }
 

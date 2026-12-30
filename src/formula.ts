@@ -1,8 +1,12 @@
 /** A formula on a web page: KaTeX, MathJax, or MathML that the browser draws itself. */
 export const FORMULA = ".katex-display, .katex, mjx-container, math";
 
-/** LaTeX between dollars or backslash brackets, as Markdown and AI answers write it. A price like $5 is not one. */
-const LATEX = /\$\$([^]+?)\$\$|\\\[([^]+?)\\\]|\\\(([^]+?)\\\)|(?<!\\)\$(?![\s$])((?:\\[^]|[^\\$\n])*?[^\s\\$]|(?:\\[^]|[^\\$\n])*?\\[^\s])\$(?!\d)/gu;
+/**
+ * LaTeX between dollars or backslash brackets, as Markdown and AI answers write it. A price like $5 is not one.
+ * Between brackets, a backslash and what follows it are read together, because \\[2pt] is a new line. A second
+ * opening bracket ends the search, so a text full of them doesn't take forever.
+ */
+const LATEX = /\$\$([^]+?)\$\$|\\\[((?:\\[^[\]]|[^\\])+?)\\\]|\\\(((?:\\[^()]|[^\\])+?)\\\)|(?<!\\)\$(?![\s$])((?:\\[^]|[^\\$\n])*?[^\s\\$]|(?:\\[^]|[^\\$\n])*?\\[^\s])\$(?!\d)/gu;
 
 /** `sure` is false for what may be code instead, like the first half of $HOME:$PATH. */
 export type Latex = { source: string; tex: string; display: boolean; sure: boolean };
@@ -35,7 +39,18 @@ export function formulaAround(node: Node): Element | null {
 export const visiblePart = (formula: Element): Element => formula.querySelector(".katex-html") ?? formula;
 
 /** The LaTeX that the formula was made from. KaTeX leaves it in the page, inside of the hidden copy. */
-export const texOf = (formula: Element): string | undefined => formula.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim() || undefined;
+export const texOf = (formula: Element): string | undefined => {
+  const tex = formula.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim();
+  // A space with a backslash can be the last thing in it. Without the space, the backslash would take the dollar after it
+  return tex?.replace(/(?<!\\)((?:\\\\)*)\\$/u, "$1").trim() || undefined;
+};
+
+/** Lets the look of a formula travel along in an attribute. A program that doesn't know it still gets the LaTeX. */
+export function pack(piece: HTMLElement, formula: Element): void {
+  const math = (formula.matches("math") ? formula : formula.querySelector("math"))?.cloneNode(true) as Element | undefined;
+  math?.querySelector("annotation")?.remove();
+  if (math) piece.dataset.pastemath = math.outerHTML;
+}
 
 export const isDisplay = (formula: Element): boolean => formula.matches('.katex-display, [display="true"], [display="block"]') || formula.querySelector('math[display="block"]') !== null;
 

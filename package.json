@@ -27,7 +27,7 @@
     "typescript": "^5.9.0",
     "vite": "^7.1.0"
   },
-  "description": "REPLACE: what it does, in one sentence.",
+  "description": "Copies KaTeX formulas as LaTeX and shows them as real math when they are pasted into a textarea.",
   "license": "MIT",
   "author": "Ondřej Pulc (https://ondrejpulc.com)",
   "homepage": "https://ondrejpulc.com/pastemath",
@@ -37,7 +37,14 @@
   },
   "bugs": "https://github.com/exezbcz/pastemath/issues",
   "keywords": [
-    "REPLACE"
+    "katex",
+    "latex",
+    "math",
+    "formula",
+    "copy",
+    "paste",
+    "clipboard",
+    "textarea"
   ],
   "sideEffects": false,
   "exports": {

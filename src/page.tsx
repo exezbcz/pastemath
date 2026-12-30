@@ -1,6 +1,6 @@
 import { GithubLogo } from "@phosphor-icons/react";
-import { useEffect, useRef } from "react";
-import { Clip } from "@/components/clip";
+import { useEffect, useRef, useState } from "react";
+import { MathBox, usePastemath } from "@/chat";
 import { CopyButton } from "@/components/copy-button";
 import { Panel, Shell } from "@/components/ui/surface";
 import { Chooser, Hero, useHero } from "@/hero";
@@ -9,16 +9,26 @@ import { CODE, REPO } from "@/setup";
 
 const wide = "mx-auto max-w-[1182px] px-4 sm:px-6";
 
-const sites = [{ id: "REPLACE", name: "REPLACE: a site everyone knows", note: "REPLACE: what goes wrong there" }];
+/** Real pages at phone width in Chrome 159, 30 December 2026. `pasted` is what a rich text editor got from Cmd+C and Cmd+V: launch/probe/drag.mjs */
+const sites = [
+  { id: "wikipedia", name: "Wikipedia", pasted: "x=−b±b2−4ac2a," },
+  { id: "arxiv", name: "arXiv", pasted: "Attention(Q,K,V)=softmax(QKTdk)V" },
+  { id: "huggingface", name: "Hugging Face", pasted: "q(xt∣xt−1)=N(xt;1−βtxt−1,βtI)." },
+];
 
-const differences = [{ title: "REPLACE: one thing that goes wrong", text: "REPLACE: what happens now.", clip: "one", label: "REPLACE: what the clip shows" }];
-
-const questions = [{ q: "What is pastemath?", a: "REPLACE: pastemath is a free…" }];
+const questions = [
+  { q: "Can I use it in ChatGPT?", a: "No. pastemath is for people who build websites. It is not a browser extension, and ChatGPT does not use it." },
+  { q: "Which formulas does it copy?", a: "The ones a page draws with KaTeX, as ChatGPT does. The LaTeX is already in the page, and pastemath puts it into the clipboard." },
+  { q: "Which text boxes show the formula?", a: "Every textarea. A rich text editor such as TipTap gets clean LaTeX as text, not a drawn formula." },
+  { q: "What if the LaTeX comes from somewhere else?", a: "It stays as text, unless the same formula is on the page. Hand pastemath your KaTeX as render, and it draws that LaTeX too." },
+  { q: "Where was it tested?", a: "With real copying and pasting in Chrome's engine and in Safari's, on a Mac. Not yet in Firefox." },
+];
 
 export function Page() {
   const github = useRef<HTMLAnchorElement>(null);
   const nav = useRef<HTMLAnchorElement>(null);
   const hero = useHero();
+  usePastemath();
   // One black GitHub button on screen at a time: the hero's, then the navbar's once the hero's has scrolled under it.
   useEffect(() => {
     const watch = new IntersectionObserver(([top]) => nav.current!.classList.toggle("button-dark", !top!.isIntersecting), { rootMargin: "-56px 0px 0px" });
@@ -45,45 +55,36 @@ export function Page() {
         <div className={wide}>
           {/* If big sites have the problem: three real pictures of it, each tried today. */}
           <section id="sites" className="mt-28">
-            <h2>REPLACE: who else has this problem</h2>
-            <p className="prose-quiet mt-3 mb-8">REPLACE: what the pictures show, in which browser, on which day.</p>
+            <h2>ChatGPT is not the only one</h2>
+            <p className="prose-quiet mt-3 mb-8">I copied the blue part of each page and pasted it into a text editor. This is what was left of the formula, in Chrome on 30 December 2026.</p>
             <ul className="grid gap-x-5 gap-y-6 sm:grid-cols-3">
               {sites.map((site) => (
-                <li key={site.id}>
-                  <img src={asset(`sites/${site.id}.webp`)} width={804} height={640} loading="lazy" decoding="async" className="block h-auto w-full rounded-2xl ring-1 ring-black/8" alt={`${site.name}. ${site.note}.`} />
+                <li key={site.id} className="min-w-0">
+                  <img src={asset(`sites/${site.id}.webp`)} width={804} height={640} loading="lazy" decoding="async" className="block h-auto w-full rounded-2xl ring-1 ring-black/8" alt={`A formula selected on ${site.name}`} />
                   <h3 className="mt-3">{site.name}</h3>
-                  <p className="text-[15px] text-muted-foreground">{site.note}</p>
+                  <p className="mt-0.5 text-[15px] leading-normal wrap-anywhere text-muted-foreground">{site.pasted}</p>
                 </li>
               ))}
             </ul>
           </section>
 
-          {/* Optional: up to three differences, each one clip or picture and one sentence. */}
-          <section id="why" className="mt-28">
-            <h2>REPLACE: the problem, as people would search for it</h2>
-            <p className="prose-quiet mt-3 mb-8">REPLACE: why it happens. What this does instead.</p>
-            <div className="grid gap-3">
-              {differences.map((d) => (
-                <Shell key={d.clip} className="grid items-center overflow-hidden p-0 md:grid-cols-[1fr_1.9fr]">
-                  <div className="p-6 pb-0 md:p-8">
-                    <h3>{d.title}</h3>
-                    <p className="mt-1.5 text-[15px] leading-normal text-pretty text-muted-foreground">{d.text}</p>
-                  </div>
-                  <Clip name={d.clip} label={d.label} />
-                </Shell>
-              ))}
+          <section id="value" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
+            <div>
+              <h2>Your site still gets plain LaTeX</h2>
+              <p className="prose-quiet mt-3">People see the formula. The textarea holds its LaTeX, so nothing changes in how you save or send it.</p>
+              <p className="prose-quiet">One Backspace deletes a whole formula, and undo brings it back.</p>
             </div>
+            <Value />
           </section>
 
-          {/* Optional: only if someone has to set it up. */}
           <section id="use" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
             <div>
-              <h2>REPLACE: add it in one call</h2>
-              <p className="prose-quiet mt-3">REPLACE: one sentence.</p>
+              <h2>Add it to your site</h2>
+              <p className="prose-quiet mt-3">Call it once, with any framework. It is 8 KB, and your visitors install nothing.</p>
             </div>
             <Shell className="min-w-0">
               <div className="flex h-9 items-center justify-between pr-1 pb-1 pl-3 text-[13px] font-medium">
-                example.ts
+                main.js
                 <CopyButton className="button-quiet" text={CODE} />
               </div>
               <Panel><pre className="overflow-x-auto p-3 font-mono text-[12px] leading-6 sm:p-5 sm:text-[13px]"><code>{CODE}</code></pre></Panel>
@@ -94,7 +95,7 @@ export function Page() {
           <section id="questions" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
             <div>
               <h2>Questions</h2>
-              <p className="prose-quiet mt-3">REPLACE: Found a case where it fails? <a className="link" href={`${REPO}/issues`}>Send it to me</a>.</p>
+              <p className="prose-quiet mt-3">Found a formula that breaks? <a className="link" href={`${REPO}/issues`}>Send it to me</a>.</p>
             </div>
             <Shell>
               <Panel className="divide-y px-5 py-1">
@@ -118,5 +119,18 @@ export function Page() {
       </footer>
       <Chooser pick={hero.pick} choose={hero.choose} />
     </>
+  );
+}
+
+/** What you see in the box, and what the site reads from it. */
+function Value() {
+  const [text, setText] = useState("");
+  return (
+    <Shell className="min-w-0">
+      <div className="flex h-9 items-center pb-1 pl-3 text-[13px] font-medium">What people see</div>
+      <Panel className="min-h-[92px] px-5 py-3"><MathBox name="sum" label="A text box with pastemath" onText={setText} /></Panel>
+      <div className="flex h-10 items-center pt-1 pl-3 text-[13px] font-medium">What your site gets</div>
+      <Panel className="min-h-[72px] px-5 py-4 font-mono text-[13px] leading-6 wrap-anywhere whitespace-pre-wrap" aria-live="off">{text}</Panel>
+    </Shell>
   );
 }

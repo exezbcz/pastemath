@@ -1,4 +1,6 @@
-import { Panel, Shell } from "@/components/ui/surface";
+import { useState } from "react";
+import { Chat, Today } from "@/chat";
+import { Button } from "@/components/ui/action-button";
 
 /** Who does it, and what you get from it in two or three words. Grey cross for how it is today, green check for this project. */
 export function Tag({ good, name, note }: { good?: boolean; name: string; note: string }) {
@@ -10,19 +12,29 @@ export function Tag({ good, name, note }: { good?: boolean; name: string; note: 
   );
 }
 
-/**
- * The thing itself, twice, already showing the result: how it is today and with this project. People can use both.
- * Everything you can press or type in is a TUFFUI component. If a finger can't do it, show the film on phones instead.
- */
-export function Tool() {
+/** The same chat twice, with the formula already pasted. Both can be used: the left one is the browser as it is, the right one runs pastemath. */
+export function Tool({ paper = true }: { paper?: boolean }) {
+  const [round, setRound] = useState(0);
+  const sides = [{ name: "ChatGPT", note: "copy-paste breaks" }, { name: "pastemath", note: "copy-paste works", good: true }];
   return (
-    <div className="grid gap-x-3 gap-y-6 sm:grid-cols-2">
-      {[{ name: "REPLACE", note: "what goes wrong" }, { name: "pastemath", note: "what you get", good: true }].map((side) => (
-        <div key={side.name} className="grid min-w-0 justify-items-center gap-3">
-          <Tag {...side} />
-          <Shell className="w-full"><Panel className="grid h-[420px] place-items-center text-muted-foreground">REPLACE: the real thing</Panel></Shell>
-        </div>
-      ))}
+    <div className={paper ? "paper rounded-[28px] px-3 pt-6 pb-5 ring-1 ring-black/6 sm:px-10 sm:pt-9 sm:pb-7 lg:px-20" : undefined}>
+      <div className="grid gap-x-6 gap-y-7 sm:grid-cols-2 lg:gap-x-10">
+        {columns(sides, round)}
+      </div>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-muted-foreground">
+        <p className={paper ? "rounded-full bg-white px-1" : undefined}>Try it: copy the answer and paste it into both boxes.</p>
+        <Button size="md" onClick={() => setRound(round + 1)}>Clear both</Button>
+      </div>
     </div>
   );
 }
+
+const columns = (sides: { name: string; note: string; good?: boolean }[], round: number) => sides.map((side) => {
+  const chat = <div className="h-[372px] rounded-2xl shadow-[0_0_0_1px_rgb(0_0_0/0.08)]"><Chat key={round} good={side.good} empty={round > 0} /></div>;
+  return (
+    <div key={side.name} className="grid min-w-0 content-start justify-items-center gap-3">
+      <Tag {...side} />
+      {side.good ? <div className="w-full">{chat}</div> : <Today className="w-full">{chat}</Today>}
+    </div>
+  );
+});

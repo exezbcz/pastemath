@@ -1,4 +1,4 @@
-import { clip, FORMULA, formulaAround, holds, isDisplay, split, texOf, visiblePart } from "./formula";
+import { clip, FORMULA, formulaAround, holds, isDisplay, pack, split, texOf, visiblePart } from "./formula";
 
 /** Holds text that belongs to the element itself, such as what was typed into a field. */
 const SKIPPED = "script, style, template, textarea, select, svg";
@@ -54,10 +54,7 @@ export function readRange(range: Range): { text: string; html: string } | null {
     if (display) breakLine(1);
     const piece = into.appendChild(inert.createElement(display ? "div" : "span"));
     piece.textContent = shown;
-    // How it looks travels along in an attribute, so a program that doesn't know it still gets the LaTeX
-    const math = formula.querySelector("math")?.cloneNode(true) as Element | undefined;
-    math?.querySelector("annotation")?.remove();
-    if (tex && math) piece.dataset.pastemath = math.outerHTML;
+    if (tex) pack(piece, formula);
   };
 
   /** The last cell that was read, to put a tab between two of the same row. */
@@ -66,11 +63,11 @@ export function readRange(range: Range): { text: string; html: string } | null {
     if (!range.intersectsNode(node)) return;
     if (node instanceof Text) return visitText(node, into, parent, code);
     if (!(node instanceof Element) || node.matches(SKIPPED)) return;
-    if (node.matches(FORMULA)) return visitFormula(node, into);
+    const style = getComputedStyle(node);
+    if (node.matches(FORMULA)) return isSelectable(style) ? visitFormula(node, into) : undefined;
     // Some answers put a formula on a button that opens it. Other buttons are not part of the text
     const button = node.localName === "button";
     if (button && !node.querySelector(FORMULA)) return;
-    const style = getComputedStyle(node);
     if (!button && !isSelectable(style)) return;
     const copy = into.appendChild(button ? inert.createElement("span") : inert.importNode(node, false));
     if (node.localName === "br") return write("\n");

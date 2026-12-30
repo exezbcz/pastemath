@@ -35,6 +35,8 @@ export declare class Field {
     constructor(area: HTMLTextAreaElement, draw: Draw, learn: (data: DataTransfer) => void, closed: () => void);
     /** Puts text where the selection is, as a paste does. */
     insert(text: string): void;
+    /** What a textarea's own setRangeText does. */
+    private setRange;
     /** Takes away what is selected, or the formula or line break beside the caret. In the middle of text, that is left to the browser. */
     private erase;
     close(): void;

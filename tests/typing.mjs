@@ -53,4 +53,6 @@ const test = async (name) => {
   await browser.close();
   return lines;
 };
-for (const lines of await Promise.all(["chromium", "webkit", "firefox"].map(test))) console.log(lines.join("\n"));
+const all = await Promise.all(["chromium", "webkit", "firefox"].map(test));
+for (const lines of all) console.log(lines.join("\n"));
+if (all.every((lines) => lines[0].endsWith("NOT TESTED"))) throw new Error("No browser started, so nothing was tested. Run: npx playwright install chromium webkit");

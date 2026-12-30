@@ -15,6 +15,8 @@ export declare function formulaAround(node: Node): Element | null;
 export declare const visiblePart: (formula: Element) => Element;
 /** The LaTeX that the formula was made from. KaTeX leaves it in the page, inside of the hidden copy. */
 export declare const texOf: (formula: Element) => string | undefined;
+/** Lets the look of a formula travel along in an attribute. A program that doesn't know it still gets the LaTeX. */
+export declare function pack(piece: HTMLElement, formula: Element): void;
 export declare const isDisplay: (formula: Element) => boolean;
 /** The part of `range` that lies in `node`. It is collapsed when there is none. */
 export declare function clip(range: Range, node: Node): Range;
