@@ -1,0 +1,89 @@
+import { clip, FORMULA, formulaAround, holds, isDisplay, texOf, visiblePart } from "./formula";
+
+/** Holds text that belongs to the element itself, such as what was typed into a field. */
+const SKIPPED = "script, style, template, textarea, select, svg";
+
+const isSelectable = (style: CSSStyleDeclaration): boolean => style.display !== "none" && style.visibility !== "hidden" && (style.userSelect || style.getPropertyValue("-webkit-user-select")) !== "none";
+
+/**
+ * What a range copies as when a formula with LaTeX is in it, as plain and as rich text. Null when there is
+ * none: then the browser's own copy is the right one. Reads the page and changes nothing in it.
+ */
+export function readRange(range: Range): { text: string; html: string } | null {
+  const common = range.commonAncestorContainer;
+  const top = formulaAround(common)?.parentElement ?? (common instanceof Element ? common : common.parentElement);
+  if (!top || ![...top.querySelectorAll(FORMULA)].some((f) => texOf(f) && holds(range, f))) return null;
+
+  // Without a window of its own, so that copied pictures don't load and custom elements don't start
+  const inert = top.ownerDocument.implementation.createHTMLDocument("");
+  let text = "";
+  /** Line breaks that come before the next text, if there is any. */
+  let breaks = 0;
+  const breakLine = (n: number) => (breaks = Math.max(breaks, n));
+  const write = (more: string) => {
+    if (breaks && text) text = text.replace(/ +$|\n$/u, "") + "\n".repeat(breaks);
+    breaks = 0;
+    text += more;
+  };
+
+  const visitText = (node: Text, into: Node, parent: CSSStyleDeclaration, code: boolean) => {
+    const part = clip(range, node).toString();
+    if (!part) return;
+    // A dollar sign beside formulas would start another one
+    const shown = code ? part : part.replace(/\$/gu, "\\$");
+    into.appendChild(inert.createTextNode(shown));
+    if (/^table(?!-c)/u.test(parent.display)) return;
+    if (/^(?:pre|break-spaces)/u.test(parent.whiteSpace)) return write(shown);
+    const flowing = shown.replace(/[ \t\r\n\f]+/gu, " ");
+    const visible = !text || breaks || /[ \t\n]$/u.test(text) ? flowing.replace(/^ /u, "") : flowing;
+    if (visible) write(visible);
+  };
+
+  const visitFormula = (formula: Element, into: Node) => {
+    if (!holds(range, formula)) return;
+    const tex = texOf(formula);
+    const display = isDisplay(formula);
+    const mark = display ? "$$" : "$";
+    const shown = tex ? mark + tex + mark : (visiblePart(formula).textContent ?? "").replace(/[\s\u200b]+/gu, "");
+    if (display) breakLine(1);
+    write(shown);
+    if (display) breakLine(1);
+    const piece = into.appendChild(inert.createElement(display ? "div" : "span"));
+    piece.textContent = shown;
+    // How it looks travels along in an attribute, so a program that doesn't know it still gets the LaTeX
+    const math = formula.querySelector("math")?.cloneNode(true) as Element | undefined;
+    math?.querySelector("annotation")?.remove();
+    if (tex && math) piece.dataset.pastemath = math.outerHTML;
+  };
+
+  /** The last cell that was read, to put a tab between two of the same row. */
+  let cell: Element | null = null;
+  const visit = (node: Node, into: Node, parent: CSSStyleDeclaration, code: boolean) => {
+    if (!range.intersectsNode(node)) return;
+    if (node instanceof Text) return visitText(node, into, parent, code);
+    if (!(node instanceof Element) || node.matches(SKIPPED)) return;
+    if (node.matches(FORMULA)) return visitFormula(node, into);
+    // Some answers put a formula on a button that opens it. Other buttons are not part of the text
+    const button = node.localName === "button";
+    if (button && !node.querySelector(FORMULA)) return;
+    const style = getComputedStyle(node);
+    if (!button && !isSelectable(style)) return;
+    const copy = into.appendChild(button ? inert.createElement("span") : inert.importNode(node, false));
+    if (node.localName === "br") return write("\n");
+
+    const { display } = style;
+    const lines = node.localName === "p" ? 2 : /^(?:inline|contents|table-(?!row$|caption))/u.test(display) ? 0 : 1;
+    if (lines) breakLine(lines);
+    if (display === "table-cell") {
+      if (cell && cell.parentElement === node.parentElement) write("\t");
+      cell = node;
+    }
+    for (const child of node.childNodes) visit(child, copy, style, code || /^(?:pre|code)$/u.test(node.localName));
+    if (lines) breakLine(lines);
+  };
+
+  const out = inert.createElement("div");
+  const style = getComputedStyle(top);
+  for (const child of top.childNodes) visit(child, out, style, top.closest("pre, code") !== null);
+  return { text, html: out.innerHTML };
+}

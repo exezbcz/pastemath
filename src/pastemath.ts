@@ -1,4 +1,91 @@
-/** REPLACE: what it does, in one sentence. Returns a function that turns it off again. */
-export function pastemath(): () => void {
-  return () => {};
+import { readRange } from "./copy";
+import { Field, type Draw } from "./field";
+import { cleanMath, FORMULA, isDisplay, split, texOf, type Latex } from "./formula";
+
+export type Options = {
+  /**
+   * Draws LaTeX into an element, for formulas that come without a picture of themselves, such as from a
+   * LaTeX file. With KaTeX: `render: (tex, element, displayMode) => katex.render(tex, element, { displayMode })`.
+   * If it throws, the LaTeX stays as text.
+   */
+  render?: (tex: string, element: HTMLElement, displayMode: boolean) => void;
+};
+
+/**
+ * Formulas copy as LaTeX, and show as math when you paste them into a textarea. Works on the whole page,
+ * for KaTeX, with fields that are added later too. Returns a function that turns it off again.
+ */
+export function pastemath({ render }: Options = {}): () => void {
+  const abort = new AbortController();
+  const { signal } = abort;
+  /** Every formula that was drawn, by its LaTeX. A field draws itself again after an undo, when the page may have changed. */
+  const drawn = new Map<string, Element>();
+  const fields = new Map<HTMLTextAreaElement, Field>();
+  const key = ({ tex, display }: Latex) => (display ? "$$" : "$") + tex;
+
+  const draw: Draw = (latex) => {
+    let made = drawn.get(key(latex));
+    if (!made && render) {
+      const box = document.createElement("span");
+      try {
+        render(latex.tex, box, latex.display);
+        if (box.firstChild) made = box;
+      } catch {
+        // Not a formula after all
+      }
+    }
+    // The same formula in the page has the page's own look
+    const twin = made ?? [...document.querySelectorAll(FORMULA)].find((f) => texOf(f) === latex.tex && isDisplay(f) === latex.display && !f.closest("[data-pastemath]"));
+    made ??= twin?.querySelector(".katex") ?? twin;
+    if (made) drawn.set(key(latex), made);
+    return (made?.cloneNode(true) as Element | undefined) ?? null;
+  };
+
+  const onCopy = (event: ClipboardEvent) => {
+    if (event.defaultPrevented || !event.clipboardData) return;
+    const now = getSelection();
+    if (!now || now.rangeCount !== 1 || now.isCollapsed) return;
+    const range = now.getRangeAt(0);
+    const common = range.commonAncestorContainer;
+    // Text that can be edited is its editor's
+    if ((common instanceof HTMLElement ? common : common.parentElement)?.isContentEditable) return;
+    const copy = readRange(range);
+    if (!copy) return;
+    event.clipboardData.setData("text/plain", copy.text);
+    event.clipboardData.setData("text/html", copy.html);
+    event.preventDefault();
+  };
+
+  const onPaste = (event: ClipboardEvent) => {
+    const area = event.target;
+    if (event.defaultPrevented || !event.clipboardData || !(area instanceof HTMLTextAreaElement) || area.readOnly || area.disabled || fields.has(area)) return;
+    const text = event.clipboardData.getData("text/plain").replace(/\r\n?/gu, "\n");
+    learn(event.clipboardData);
+    if (!split(text).some((part) => typeof part !== "string" && draw(part))) return;
+    const [from, to] = [area.selectionStart, area.selectionEnd];
+    if (area.maxLength >= 0 && area.value.length - (to - from) + text.length > area.maxLength) return;
+    event.preventDefault();
+    const field = new Field(area, draw, learn, () => fields.delete(area));
+    fields.set(area, field);
+    field.insert(text);
+  };
+
+  /** Remembers the formulas that come with a paste. */
+  const learn = (data: DataTransfer) => {
+    const html = data.getData("text/html");
+    if (!html.includes("data-pastemath")) return;
+    for (const piece of new DOMParser().parseFromString(html, "text/html").querySelectorAll<HTMLElement>("[data-pastemath]")) {
+      const [latex] = split(piece.textContent!.trim());
+      if (!latex || typeof latex === "string" || drawn.has(key(latex)) || draw(latex)) continue;
+      const math = cleanMath(piece.dataset.pastemath!, document);
+      if (math) drawn.set(key(latex), math);
+    }
+  };
+
+  document.addEventListener("copy", onCopy, { signal });
+  document.addEventListener("paste", onPaste, { signal });
+  return () => {
+    abort.abort();
+    for (const field of [...fields.values()]) field.close();
+  };
 }

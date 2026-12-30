@@ -1,0 +1,377 @@
+import { split, type Latex } from "./formula";
+
+export type Draw = (latex: Latex) => Element | null;
+
+/** What of the textarea's look the layer over it has to share, so that the text stays where it was. */
+const SHARED = "font-family font-size font-style font-weight font-stretch font-variant font-feature-settings font-variation-settings font-kerning line-height letter-spacing word-spacing text-align text-indent text-transform tab-size direction color caret-color cursor padding-top padding-right padding-bottom padding-left border-top-width border-right-width border-bottom-width border-left-width scroll-padding scrollbar-width scrollbar-color".split(" ");
+
+type State = { value: string; from: number; to: number };
+
+/**
+ * Shows the formulas in a textarea. A textarea can only hold text, so a layer that can be typed into lies
+ * over it, with the same text and the formulas drawn. The textarea stays where it is and always holds the
+ * LaTeX, so the page around it goes on as if someone had typed that. The layer goes away with the last formula.
+ */
+export class Field {
+  private readonly layer: HTMLElement;
+  private readonly abort = new AbortController();
+  private readonly resized: ResizeObserver;
+  private readonly changed: MutationObserver;
+  private readonly own: PropertyDescriptor | undefined;
+  private readonly inner: PropertyDescriptor;
+  private readonly before: [name: string, value: string, priority: string][] = [];
+  private readonly ring: [name: string, value: string][];
+  private readonly tabIndex: string | null;
+  private readonly history: State[];
+  private at = 0;
+  private edited = { when: 0, by: 0 };
+  private open = true;
+  private writing = false;
+  /** Whether the textarea grows with its text. One with a fixed height scrolls instead, and so does the layer. */
+  private grows: boolean;
+  private last: string;
+  private left = "";
+
+  constructor(private readonly area: HTMLTextAreaElement, private readonly draw: Draw, private readonly learn: (data: DataTransfer) => void, private readonly closed: () => void) {
+    const view = area.ownerDocument.defaultView!;
+    const style = view.getComputedStyle(area);
+    this.last = area.value;
+    this.history = [{ value: area.value, from: area.selectionStart, to: area.selectionEnd }];
+    const row = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+    this.grows = style.getPropertyValue("field-sizing") === "content" || area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) < row * 1.8;
+    this.ring = ["outline", "outline-offset", "box-shadow", "border-color"].map((name) => [name, style.getPropertyValue(name)]);
+    this.tabIndex = area.getAttribute("tabindex");
+
+    const layer = (this.layer = area.ownerDocument.createElement("div"));
+    layer.dataset.pastemath = "field";
+    layer.contentEditable = "plaintext-only";
+    layer.setAttribute("role", "textbox");
+    layer.setAttribute("aria-multiline", "true");
+    layer.setAttribute("aria-label", area.getAttribute("aria-label") ?? area.labels[0]?.textContent?.trim() ?? area.placeholder);
+    layer.spellcheck = area.spellcheck;
+    layer.style.cssText = "position:absolute;box-sizing:border-box;margin:0;border:0 solid transparent;outline:0;background:none;white-space:pre-wrap;overflow-wrap:break-word;overflow:hidden auto;user-select:text;-webkit-user-select:text;";
+
+    // One more child can move the textarea, when the page's styles count children. Then the other side of it is free
+    const { x, y, width } = area.getBoundingClientRect();
+    const moved = () => { const now = area.getBoundingClientRect(); return now.x !== x || now.y !== y || now.width !== width; };
+    const z = parseInt(style.zIndex);
+    if (z) layer.style.zIndex = String(z);
+    area.after(layer);
+    if (moved()) {
+      area.before(layer);
+      layer.style.zIndex = String((z || 0) + 1);
+    }
+
+    // The page writes into the textarea without any event, to empty it after sending
+    const proto = Object.getOwnPropertyDescriptor(view.HTMLTextAreaElement.prototype, "value")!;
+    this.own = Object.getOwnPropertyDescriptor(area, "value");
+    this.inner = proto;
+    const base = this.own ?? proto;
+    Object.defineProperty(area, "value", {
+      configurable: true,
+      enumerable: base.enumerable,
+      get: () => base.get!.call(area),
+      set: (value: string) => {
+        base.set!.call(area, value);
+        this.follow();
+      },
+    });
+    // The caret is in the layer. Moving the textarea's own would take it away from there in WebKit
+    const caret = (which: "from" | "to") => ({ configurable: true, get: () => this.state()[which], set: (at: number) => this.select(...(which === "from" ? [at, Math.max(at, this.state().to)] : [Math.min(at, this.state().from), at]) as [number, number]) });
+    Object.defineProperties(area, { selectionStart: caret("from"), selectionEnd: caret("to"), setSelectionRange: { configurable: true, value: (from: number, to: number) => this.select(from, to) } });
+
+    for (const name of ["-webkit-text-fill-color", "min-height", "max-height", "overflow", "outline", "outline-offset", "box-shadow", "border-color"]) this.before.push([name, area.style.getPropertyValue(name), area.style.getPropertyPriority(name)]);
+    area.style.setProperty("-webkit-text-fill-color", "transparent", "important");
+    area.tabIndex = -1;
+
+    const { signal } = this.abort;
+    layer.addEventListener("input", () => this.typed(), { signal });
+    layer.addEventListener("beforeinput", (e) => this.beforeInput(e), { signal });
+    layer.addEventListener("paste", (e) => this.paste(e), { signal });
+    layer.addEventListener("copy", (e) => this.copy(e), { signal });
+    layer.addEventListener("cut", (e) => this.copy(e), { signal });
+    for (const type of ["keydown", "keypress", "keyup"] as const) layer.addEventListener(type, (e) => this.key(e), { signal });
+    for (const type of ["focus", "focusin", "blur", "focusout"] as const) view.addEventListener(type, (e) => this.focusMoved(e as FocusEvent), { capture: true, signal });
+    view.addEventListener("scroll", (e) => e.target !== layer && this.place(), { capture: true, passive: true, signal });
+    area.form?.addEventListener("reset", () => queueMicrotask(() => this.follow()), { signal });
+
+    this.resized = new view.ResizeObserver(() => (area.isConnected ? this.place() : this.close()));
+    for (const box of [area, area.parentElement!, area.offsetParent]) if (box) this.resized.observe(box);
+    this.changed = new view.MutationObserver(() => (layer.contentEditable = area.disabled || area.readOnly ? "false" : "plaintext-only"));
+    this.changed.observe(area, { attributes: true, attributeFilter: ["disabled", "readonly"] });
+  }
+
+  /** Puts text where the selection is, as a paste does. */
+  insert(text: string): void {
+    const { value, from, to } = this.state();
+    this.apply({ value: value.slice(0, from) + text + value.slice(to), from: from + text.length, to: from + text.length }, true);
+  }
+
+  close(): void {
+    if (!this.open) return;
+    this.open = false;
+    const { area, layer } = this;
+    const active = layer.contains(area.ownerDocument.activeElement);
+    const { from, to } = active ? this.state() : this.history[this.at]!;
+    if (this.own) Object.defineProperty(area, "value", this.own);
+    else delete (area as Partial<HTMLTextAreaElement>).value;
+    for (const name of ["selectionStart", "selectionEnd", "setSelectionRange"]) delete (area as unknown as Record<string, unknown>)[name];
+    for (const [name, value, priority] of this.before) area.style.setProperty(name, value, priority);
+    if (!area.getAttribute("style")) area.removeAttribute("style");
+    if (this.tabIndex === null) area.removeAttribute("tabindex");
+    else area.setAttribute("tabindex", this.tabIndex);
+    if (active && area.isConnected) {
+      area.focus({ preventScroll: true });
+      area.setSelectionRange(from, to);
+    }
+    this.abort.abort();
+    this.resized.disconnect();
+    this.changed.disconnect();
+    layer.remove();
+    this.closed();
+  }
+
+  /** Shows a new text, tells the page about it and remembers it for an undo. */
+  private apply(state: State, remember: boolean): void {
+    this.show(state);
+    if (remember) this.remember(state);
+    this.tell(state.value);
+  }
+
+  private remember(state: State, typing = false): void {
+    // Letters typed one after the other are taken back together, and so are deleted ones
+    const [last, now] = [this.last.length, state.value.length];
+    const together = typing && Math.sign(now - last) === this.edited.by && Date.now() - this.edited.when < 800;
+    this.history.length = this.at + 1;
+    if (together) this.history[this.at] = state;
+    else this.at = this.history.push(state) - 1;
+    this.edited = { when: typing ? Date.now() : 0, by: Math.sign(now - last) };
+  }
+
+  /** Gives the textarea the text, in the way that React and others notice. */
+  private tell(value: string): void {
+    const { area } = this;
+    this.last = value;
+    const height = area.offsetHeight;
+    this.writing = true;
+    this.inner.set!.call(area, value);
+    this.writing = false;
+    area.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    if (!this.open) return;
+    if (!this.layer.querySelector("[data-pastemath]")) return this.close();
+    this.size(height);
+  }
+
+  /** The page changed the text. */
+  private follow(): void {
+    const { value } = this.area;
+    if (this.writing || !this.open || value === this.last) return;
+    this.last = value;
+    const { from, to } = this.state();
+    const state = { value, from: Math.min(from, value.length), to: Math.min(to, value.length) };
+    this.show(state);
+    this.remember(state);
+    if (this.layer.querySelector("[data-pastemath]")) this.size();
+    else this.close();
+  }
+
+  /** Draws the text with its formulas. */
+  private show({ value, from, to }: State): void {
+    const doc = this.area.ownerDocument;
+    const nodes = split(value).map((part): Node => {
+      const math = typeof part === "string" ? null : this.draw(part);
+      if (!math || typeof part === "string") return doc.createTextNode(typeof part === "string" ? part : part.source);
+      const box = doc.createElement("span");
+      box.dataset.pastemath = part.source;
+      box.contentEditable = "false";
+      box.style.cssText = `text-indent:0;white-space:normal;${part.display ? "display:inline-block;max-width:100%;overflow:auto hidden;vertical-align:middle;padding:.35em 0" : ""}`;
+      box.append(math);
+      return box;
+    });
+    // The last line needs something in it to be a line
+    this.layer.replaceChildren(...nodes, doc.createElement("br"));
+    this.layer.normalize();
+    this.select(from, to);
+  }
+
+  /** The text of one child of the layer. The line break at the end is not part of it. */
+  private textOf(node: Node): string {
+    if (node instanceof HTMLElement && node.dataset.pastemath) return node.dataset.pastemath;
+    if (node.nodeName === "BR") return node === this.layer.lastChild ? "" : "\n";
+    return node.textContent!;
+  }
+
+  private read(): string {
+    return [...this.layer.childNodes].map((node) => this.textOf(node)).join("");
+  }
+
+  /** How many characters of the text come before a point in the layer. */
+  private offset(node: Node, offset: number): number {
+    const { layer } = this;
+    if (node === layer) return [...layer.childNodes].slice(0, offset).reduce((sum, child) => sum + this.textOf(child).length, 0);
+    let child = node;
+    while (child.parentNode !== layer) {
+      if (!child.parentNode) return this.last.length;
+      child = child.parentNode;
+    }
+    const start = this.offset(layer, [...layer.childNodes].indexOf(child as ChildNode));
+    return start + (child === node && node instanceof Text ? offset : this.textOf(child).length);
+  }
+
+  private state(): State {
+    const now = this.area.ownerDocument.getSelection();
+    const value = this.layer.lastChild ? this.read() : this.last;
+    if (!now?.rangeCount || !this.layer.contains(now.anchorNode) || !this.layer.contains(now.focusNode)) return { ...this.history[this.at]!, value };
+    const range = now.getRangeAt(0);
+    return { value, from: this.offset(range.startContainer, range.startOffset), to: this.offset(range.endContainer, range.endOffset) };
+  }
+
+  private point(offset: number): [Node, number] {
+    const children = [...this.layer.childNodes];
+    for (const [i, child] of children.entries()) {
+      const { length } = this.textOf(child);
+      if (child instanceof Text && offset <= length) return [child, offset];
+      if (offset <= 0) return [this.layer, i];
+      offset -= length;
+    }
+    return [this.layer, children.length - 1];
+  }
+
+  private select(from: number, to: number): void {
+    this.layer.focus({ preventScroll: true });
+    this.area.ownerDocument.getSelection()!.setBaseAndExtent(...this.point(from), ...this.point(to));
+  }
+
+  /** Someone typed, and the browser has already put it into the layer. */
+  private typed(): void {
+    const { area } = this;
+    const state = this.state();
+    if (state.value === this.last) return;
+    if (area.maxLength >= 0 && state.value.length > area.maxLength && state.value.length > this.last.length) return this.show(this.history[this.at]!);
+    const tidy = this.layer.lastChild?.nodeName === "BR" && [...this.layer.children].every((el) => (el as HTMLElement).dataset.pastemath || el === this.layer.lastChild);
+    if (!tidy) this.show(state);
+    this.remember(state, true);
+    this.tell(state.value);
+  }
+
+  private beforeInput(event: InputEvent): void {
+    // Browsers end a line in different ways, some of them with new elements
+    if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
+      event.preventDefault();
+      if (this.area.maxLength < 0 || this.last.length < this.area.maxLength) this.insert("\n");
+    } else if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
+      event.preventDefault();
+      this.step(event.inputType === "historyUndo" ? -1 : 1);
+    }
+  }
+
+  private step(by: number): void {
+    const state = this.history[this.at + by];
+    if (!state) return;
+    this.at += by;
+    this.edited.when = 0;
+    this.apply(state, false);
+  }
+
+  private paste(event: ClipboardEvent): void {
+    event.stopPropagation();
+    if (!event.clipboardData) return;
+    // Pictures and files are for the page
+    const copy = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: event.clipboardData });
+    if (!this.area.dispatchEvent(copy)) return event.preventDefault();
+    event.preventDefault();
+    this.learn(event.clipboardData);
+    const text = event.clipboardData.getData("text/plain").replace(/\r\n?/gu, "\n");
+    if (text) this.insert(text);
+  }
+
+  /** Copies the LaTeX of what is selected, together with how it looks. */
+  private copy(event: ClipboardEvent): void {
+    event.stopPropagation();
+    const { value, from, to } = this.state();
+    if (!event.clipboardData || from === to) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", value.slice(from, to));
+    if (event.type === "cut") this.apply({ value: value.slice(0, from) + value.slice(to), from, to: from }, true);
+  }
+
+  /** The page listens for keys on the textarea, for example for Enter to send. It hears them there and can keep them. */
+  private key(event: KeyboardEvent): void {
+    event.stopPropagation();
+    const copy = new KeyboardEvent(event.type, event);
+    for (const name of ["keyCode", "which", "charCode"] as const) if (copy[name] !== event[name]) Object.defineProperty(copy, name, { value: event[name] });
+    // Cancelled from the start, because WebKit does what a key does also for a copy of it, and goes back a page on Backspace
+    copy.preventDefault();
+    let kept = event.defaultPrevented;
+    Object.defineProperties(copy, { defaultPrevented: { get: () => kept }, preventDefault: { value: () => void (kept = true) } });
+    this.area.dispatchEvent(copy);
+    if (kept) return event.preventDefault();
+    if (event.type !== "keydown" || !this.open || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+    const letter = event.key.toLowerCase();
+    if (letter !== "z" && !(letter === "y" && event.ctrlKey)) return;
+    event.preventDefault();
+    this.step(letter === "z" && !event.shiftKey ? -1 : 1);
+  }
+
+  /** For the page, the focus never leaves the textarea while it is in the layer. */
+  private focusMoved(event: FocusEvent): void {
+    const { area, layer } = this;
+    const { target, relatedTarget: other, type } = event;
+    if (target !== area && target !== layer) return;
+    if ((target === area && other === layer) || (target === layer && other === area)) event.stopImmediatePropagation();
+    const [here, away] = [type === "focus", type === "blur"];
+    if (target === area) {
+      // Something in the page put the focus on the textarea
+      if (here && this.open) this.select(this.history[this.at]!.from, this.history[this.at]!.to);
+      return;
+    }
+    if (here) {
+      this.left = area.value;
+      for (const [name, value] of this.ring) area.style.setProperty(name, value);
+    }
+    if (other === area) return;
+    event.stopImmediatePropagation();
+    if (away) {
+      for (const [name, value, priority] of this.before.slice(4)) area.style.setProperty(name, value, priority);
+      if (this.left !== area.value) area.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    area.dispatchEvent(new FocusEvent(type, { bubbles: type.startsWith("focusi") || type === "focusout", relatedTarget: other }));
+  }
+
+  /** Makes the textarea as high as the layer needs, within the page's own limits. */
+  private size(height?: number): void {
+    const { area, layer } = this;
+    for (const name of ["min-height", "max-height", "overflow"]) area.style.removeProperty(name);
+    const own = area.offsetHeight;
+    if (height !== undefined && own !== height) this.grows = true;
+    const style = area.ownerDocument.defaultView!.getComputedStyle(area);
+    const border = area.offsetHeight - area.clientHeight;
+    const outside = style.boxSizing === "border-box" ? 0 : border + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const limit = (value: string, none: number) => (value.endsWith("px") ? parseFloat(value) + outside : none);
+    // A page that sets the height itself, and stops at some point, has said how high it may get
+    const top = Math.min(limit(style.maxHeight, Infinity), area.scrollHeight > area.clientHeight + 2 && this.grows ? own : Infinity);
+    this.place();
+    layer.style.height = "0";
+    const needed = layer.scrollHeight + border;
+    const to = this.grows ? Math.max(limit(style.minHeight, 0), Math.min(top, needed)) : own;
+    for (const name of ["min-height", "max-height"]) area.style.setProperty(name, `${to - outside}px`, "important");
+    area.style.setProperty("overflow", "hidden", "important");
+    this.place();
+  }
+
+  /** Lays the layer exactly over the textarea. */
+  private place(): void {
+    const { area, layer } = this;
+    if (!this.open) return;
+    const style = area.ownerDocument.defaultView!.getComputedStyle(area);
+    for (const name of SHARED) {
+      const value = style.getPropertyValue(name);
+      if (layer.style.getPropertyValue(name) !== value) layer.style.setProperty(name, value);
+    }
+    const now = { left: parseFloat(layer.style.left) || 0, top: parseFloat(layer.style.top) || 0 };
+    Object.assign(layer.style, { width: `${area.offsetWidth}px`, height: `${area.offsetHeight}px`, left: `${now.left}px`, top: `${now.top}px` });
+    const [to, is] = [area.getBoundingClientRect(), layer.getBoundingClientRect()];
+    const scale = to.width / area.offsetWidth || 1;
+    for (const side of ["left", "top"] as const) if (Math.abs(to[side] - is[side]) > 0.01) layer.style[side] = `${now[side] + (to[side] - is[side]) / scale}px`;
+  }
+}
