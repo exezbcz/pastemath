@@ -61,7 +61,7 @@ KaTeX has its own [copy-tex](https://github.com/KaTeX/KaTeX/tree/main/contrib/co
 
 Real key presses, copying and pasting in Chromium 156 and WebKit 27.2 on a Mac, the same steps without pastemath and with it. A second test types at random into a box with formulas and into a plain textarea, and compares the text and the caret after every key.
 
-Not tested in Firefox.
+Not tested on phones or in Firefox.
 
 ## Work on it
 
