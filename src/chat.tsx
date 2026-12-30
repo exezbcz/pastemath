@@ -24,10 +24,7 @@ const textOf = (html: string) => {
   return (page.body.textContent ?? "").replace(/\s*\n\s*\n\s*/gu, "\n\n").trim();
 };
 
-/**
- * A text box as it is today. It takes a paste like a rich text editor, and nothing in `Today` reaches pastemath,
- * so a copy from there is the browser's own.
- */
+/** A text box as it is today. It takes a paste like a rich text editor. */
 export function TodayBox({ name, placeholder = "", className }: { name?: Name; placeholder?: string; className?: string }) {
   const paste = (event: Paste) => {
     event.preventDefault();
@@ -40,7 +37,8 @@ export function TodayBox({ name, placeholder = "", className }: { name?: Name; p
 const TAGS = /<annotation[^]*?<\/annotation>|<[^>]+>/gu;
 const textOfFormula = (name: Name) => formulas[name].html.replace(TAGS, "").replaceAll("&nbsp;", " ");
 
-export const Today = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={className} onCopy={(e) => e.stopPropagation()} onPaste={(e) => e.stopPropagation()}>{children}</div>;
+/** Here pastemath is off, so selecting and copying are the browser's own. */
+export const Today = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={className} data-pastemath="off">{children}</div>;
 
 /** A real textarea with a formula already pasted into it, by pastemath and through its own copy. */
 export function MathBox({ name, placeholder, className, label = "Message, with pastemath", onText }: { name?: Name; placeholder?: string; className?: string; label?: string; onText?: (text: string) => void }) {

@@ -20,7 +20,7 @@ import { pastemath } from "pastemath";
 const off = pastemath(); // once, in the browser
 ```
 
-It works on the whole page, also for text boxes that are added later, and returns a function that switches it off again. About 8 KB (min+gzip), no dependencies, any framework. In React, call it in an effect:
+It works on the whole page, also for text boxes that are added later, and returns a function that switches it off again. About 13 KB (min+gzip), nothing else to install, any framework. In React, call it in an effect:
 
 ```js
 useEffect(() => pastemath(), []);
@@ -29,6 +29,7 @@ useEffect(() => pastemath(), []);
 ## What it does
 
 - **Copying.** A selection with [KaTeX](https://katex.org) formulas in it is copied as text with LaTeX: `The roots of $ax^2+bx+c=0$ are`. Formulas on their own line get `$$`. Everything else in the selection copies as before.
+- **Selecting.** A selection in text with formulas gets one clean outline, drawn by [textglide](https://github.com/exezbcz/textglide), instead of a box around every letter. A formula is in it as a whole, because it also copies as a whole. Other selections stay as they are.
 - **Pasting.** When LaTeX is pasted into a `<textarea>`, the formulas are drawn. People type around them, one Backspace deletes a whole formula, and undo brings it back.
 - **Your code sees plain text.** `textarea.value` is always the LaTeX, `input` events fire as usual, and Enter still reaches your own key handler. Setting `value` works too, for example to empty the box after sending.
 
@@ -48,11 +49,18 @@ pastemath({
 
 If it throws, the LaTeX stays as text.
 
+## Change it
+
+- `--textglide-color` and `--textglide-opacity` are the outline's color and strength, in CSS.
+- `pastemath({ outline: false })` leaves the look of selections to the browser.
+- `data-pastemath="off"` on an element switches pastemath off in it.
+
 ## What it can't do
 
 - A formula copied on a site without pastemath, such as ChatGPT, is already broken on the clipboard. pastemath can't repair it.
 - Rich text editors, such as TipTap or ProseMirror, get clean LaTeX as text. The formula isn't drawn there.
 - Formulas that a page draws without KaTeX copy as they do today, unless their MathML carries the LaTeX in an `annotation`.
+- iPhones and iPads draw selections where a page can't reach them, so there they look as always.
 - A drawn formula can't be edited. Delete it, or change its LaTeX somewhere else and paste it again.
 
 KaTeX has its own [copy-tex](https://github.com/KaTeX/KaTeX/tree/main/contrib/copy-tex) extension for the copying half. Use one of the two.

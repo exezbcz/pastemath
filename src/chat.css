@@ -5,7 +5,8 @@
 .chat-answer b { font-weight: 600; }
 .composer { margin-top: auto; padding: 10px 8px; border: 1px solid rgb(0 0 0 / 0.1); border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04); cursor: text; }
 .composer-text { min-height: 78px; padding: 6px 10px 8px; }
-.box { display: block; width: 100%; min-height: 24px; margin: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: var(--text, 16px)/1.5 -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; resize: none; field-sizing: content; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* The outline of a selection is a little larger than the text, so the box needs some room around it */
+.box { display: block; box-sizing: border-box; width: calc(100% + 12px); min-height: 32px; margin: -4px -6px; padding: 4px 6px; border: 0; outline: 0; background: none; color: inherit; font: var(--text, 16px)/1.5 -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; resize: none; field-sizing: content; overflow-wrap: anywhere; white-space: pre-wrap; }
 .box::placeholder, .box:empty::before { color: #75757a; opacity: 1; }
 .box:empty::before { content: attr(data-placeholder); }
 .composer-row { display: flex; align-items: center; height: 36px; padding: 0 2px 0 6px; }

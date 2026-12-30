@@ -2,10 +2,13 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { useLayoutEffect, useRef } from "react";
 import { readRange } from "../src/copy";
+import { Outline } from "../src/outline";
 import { pastemath } from "../src/pastemath";
 import "./chat.css";
 
-pastemath();
+pastemath({ outline: false });
+/** The film has no real selection, because a page can only have one. It hands its range to the same outline. */
+const outline = new Outline();
 
 /** An answer with its formulas inside the sentence, as ChatGPT writes them. */
 const ANSWER = "<b>Pythagoras:</b> $a^2+b^2=c^2$, so $c=\\sqrt{a^2+b^2}$.";
@@ -17,14 +20,15 @@ const BROKEN = "Pythagoras: a2+b2=c2a2+b2=c2, so c=a2+b2c=a2+b2.";
 export function Chat({ fixed, reach, pasted, focused }: { fixed: boolean; reach: [number, number] | null; pasted: boolean; focused: boolean }) {
   const answer = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
-    const text = answer.current!, chat = text.closest(".chat")!, name = fixed ? "marked-right" : "marked-left";
+    const text = answer.current!, chat = text.closest(".chat")!;
     const box = chat.getBoundingClientRect(), by = box.width / parseFloat(getComputedStyle(chat).width);
     const end = reach && document.caretPositionFromPoint(box.left + reach[0] * by, box.top + reach[1] * by);
-    if (!end || !text.contains(end.offsetNode)) return void CSS.highlights.delete(name);
+    if (!end || !text.contains(end.offsetNode)) return void (fixed ? outline.show(null) : CSS.highlights.delete("marked"));
     const range = document.createRange();
     range.setStart(text, 0);
     range.setEnd(end.offsetNode, end.offset);
-    CSS.highlights.set(name, new Highlight(range));
+    if (fixed) outline.show(range);
+    else CSS.highlights.set("marked", new Highlight(range));
   });
   const area = useRef<HTMLTextAreaElement>(null);
   // The right side is the real thing: what pastemath copies, pasted into a real textarea

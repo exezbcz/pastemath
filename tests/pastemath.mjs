@@ -34,6 +34,37 @@ const drop = (tab, field, data) => tab.evaluate(([field, data]) => {
   document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
 }, [field, data]);
 
+/** Drags with the real mouse from the start of one element to the end of another. `part` ends the drag earlier. */
+const drag = async (tab, from, to = from, part = 1) => {
+  const ends = await tab.evaluate(([from, to]) => {
+    const [a, z] = [document.createRange(), document.createRange()]; a.selectNodeContents(document.querySelector(from)); z.selectNodeContents(document.querySelector(to));
+    const [first, last] = [a.getClientRects()[0], [...z.getClientRects()].at(-1)]; return [first.left + 1, first.top + first.height / 2, last.right + 3, last.top + last.height / 2];
+  }, [from, to]);
+  await tab.mouse.move(ends[0], ends[1]); await tab.mouse.down();
+  await tab.mouse.move(ends[0] + (ends[2] - ends[0]) * part, ends[3], { steps: 8 });
+  await tab.waitForTimeout(80);
+};
+/** What of the outline can be seen: how many shapes, the colour of the browser's own, and whether every formula that is touched is in it as a whole. */
+const outline = (tab) => tab.evaluate(() => {
+  const path = document.querySelector("[data-pastemath-outline] path"), range = getSelection().rangeCount ? getSelection().getRangeAt(0) : null;
+  const own = getComputedStyle(document.querySelector("#line"), "::selection").backgroundColor;
+  if (!path) return [0, own];
+  const at = path.getScreenCTM().inverse(), inside = (x, y) => path.isPointInFill(new DOMPoint(x, y).matrixTransform(at));
+  const boxes = [...document.querySelectorAll("#answer .katex-html")].filter((f) => range.intersectsNode(f)).flatMap((f) => [...f.querySelectorAll(".base")]).map((b) => b.getBoundingClientRect());
+  return [path.getAttribute("d").split("M").length - 1, own, boxes.length > 0 && boxes.every((b) => [[b.left + 1, b.top + 1], [b.right - 1, b.bottom - 1]].every(([x, y]) => inside(x, y)))];
+});
+/** A page with its own colours for a selection. */
+const yellow = (tab) => tab.addStyleTag({ content: "::selection{background:rgb(255,220,0);color:rgb(255,0,0)}" });
+/** Whether an eye could tell two pictures apart. Browsers round colours a little differently when something lies on top. */
+const differ = (tab, ...pictures) => tab.evaluate(async (pictures) => {
+  const [a, b] = await Promise.all(pictures.map(async (picture) => {
+    const image = new Image(); image.src = `data:image/png;base64,${picture}`; await image.decode();
+    const context = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d"); context.drawImage(image, 0, 0); return context.getImageData(0, 0, image.width, image.height).data;
+  }));
+  return a.length !== b.length || a.some((value, i) => Math.abs(value - b[i]) > 6);
+}, pictures);
+const HIDDEN = "rgba(0, 0, 0, 0)";
+
 /** Each case does what a hand would do and returns what came out. `fixed` is what it has to be with pastemath. */
 const cases = {
   "copy an answer, paste it into the chat box": {
@@ -285,6 +316,63 @@ const cases = {
       return seen;
     },
     fixed: ["$x$日本", "$x$日本", "$x$", "$x$日本"],
+  },
+  "a selection with formulas has one outline, and none is left after a click": {
+    run: async (tab) => {
+      await yellow(tab); await drag(tab, "#line"); const line = await outline(tab); await tab.mouse.up(); await press(tab, "Meta+c");
+      await tab.mouse.click(500, 880); await tab.waitForTimeout(80); const after = await outline(tab); await paste(tab, "#plain");
+      return [line, after, await value(tab, "#plain")];
+    },
+    fixed: [[1, HIDDEN, true], [0, "rgb(255, 220, 0)"], LINE],
+  },
+  "half of a formula has the whole one in the outline, because it copies whole": {
+    run: async (tab) => {
+      await tab.evaluate(() => { const at = document.querySelectorAll(".katex-display .mord.mathnormal"); getSelection().setBaseAndExtent(at[1].firstChild, 0, document.querySelector("#after").firstChild, 8); });
+      await tab.waitForTimeout(80); return (await outline(tab))[2] ?? null;
+    },
+    fixed: true,
+  },
+  "the outline is there from the first letters of a drag, and none of it lies in a formula that can't be seen": {
+    run: async (tab) => {
+      await tab.addStyleTag({ content: "#line .katex:first-of-type{display:none}" }); await drag(tab, "#line", "#line", 0.1); const start = (await outline(tab)).slice(0, 2); await tab.mouse.up();
+      return [...start, await tab.evaluate(() => document.querySelector("[data-pastemath-outline] path")?.getBoundingClientRect().width > 20)];
+    },
+    fixed: [1, HIDDEN, true],
+  },
+  "words without a formula keep the browser's own colour": {
+    run: async (tab) => { await drag(tab, "#words"); const [shapes] = await outline(tab); await tab.mouse.up(); return [shapes, await tab.locator("html[data-pastemath-outlined]").count()]; },
+    fixed: [0, 0], same: true,
+  },
+  "the outline is in the text box too, and goes with the formula": {
+    run: async (tab) => {
+      await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Meta+a"); await tab.waitForTimeout(80); const all = await tab.locator("[data-pastemath=field] [data-pastemath-outline]").count();
+      await press(tab, "Backspace"); await tab.waitForTimeout(80); return [all, await tab.locator("[data-pastemath-outline]").count(), await value(tab, "#chat")];
+    },
+    fixed: [1, 0, ""],
+  },
+  "the outline ends where a scrolling answer ends, and follows it": {
+    run: async (tab) => {
+      await tab.addStyleTag({ content: ".katex-display{overflow:auto hidden}#answer{height:90px;overflow:auto}#app{margin-top:0}" });
+      const select = (what) => tab.evaluate((what) => { getSelection().removeAllRanges(); if (!what) return; const range = document.createRange(); range.selectNodeContents(document.querySelector(what)); getSelection().addRange(range); }, what);
+      const box = await tab.locator("#answer").boundingBox(), seen = [];
+      const look = async (y, height) => (await tab.screenshot({ clip: { x: box.x, y, width: box.width - 20, height } })).toString("base64");
+      const both = async () => { await tab.waitForTimeout(80); return [await look(box.y, box.height), await look(box.y + box.height, 30)]; };
+      for (const what of ["#answer", ".katex-display"]) for (const top of [20, 45]) {
+        await select(null); await tab.evaluate((top) => (document.querySelector("#answer").scrollTop = top), top); const before = await both();
+        await select(what); await both(); await tab.evaluate((top) => { const answer = document.querySelector("#answer"); answer.scrollTop = 0; answer.scrollTop = top; }, top); const after = await both();
+        seen.push([await differ(tab, before[0], after[0]), !(await differ(tab, before[1], after[1])), await tab.locator("[data-pastemath-outline]").count()]);
+      }
+      return seen;
+    },
+    fixed: Array(4).fill([true, true, 1]),
+  },
+  "outline: false leaves the selection to the browser": {
+    run: async (tab) => { await yellow(tab); await drag(tab, "#line"); const [shapes, own] = await outline(tab); await tab.mouse.up(); return [shapes, own]; },
+    fixed: [0, "rgb(255, 220, 0)"], same: true, options: "{ outline: false }",
+  },
+  "a part of the page that is switched off copies as it did": {
+    run: async (tab) => { await tab.evaluate(() => (document.querySelector("#answer").dataset.pastemath = "off")); await copy(tab, "#line"); await tab.waitForTimeout(80); const [shapes] = await outline(tab); await paste(tab, "#rich"); return [shapes, (await value(tab, "#rich")).includes("$")]; },
+    fixed: [0, false], same: true,
   },
   "undo doesn't bring back what was sent": {
     run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Enter", "Meta+z"); return [await value(tab, "#chat"), JSON.parse(await tab.locator("#sent").innerText()).length]; },

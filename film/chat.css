@@ -5,7 +5,7 @@
 .film-sheet.over { pointer-events: none; }
 .chat .katex { font-size: 1.21em; }
 .answer { position: absolute; left: 20px; right: 20px; top: 20px; }
-::highlight(marked-left), ::highlight(marked-right) { background: #b3d4fc; }
+::highlight(marked) { background: #b3d4fc; }
 .composer { position: absolute; left: 10px; right: 10px; bottom: 12px; box-sizing: border-box; padding: 10px 8px; border: 1px solid rgb(0 0 0 / 0.1); border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04), 0 4px 80px 8px rgb(0 0 0 / 0.024); }
 .composer .text { box-sizing: border-box; min-height: 72px; padding: 6px 10px 8px; }
 .composer textarea, .composer .plain { display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: 17px/24px -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; resize: none; field-sizing: content; overflow-wrap: anywhere; white-space: pre-wrap; }

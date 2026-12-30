@@ -1,6 +1,7 @@
 import { readRange } from "./copy";
 import { Field, keysOf, type Draw, type Past } from "./field";
 import { cleanMath, FORMULA, isDisplay, split, texOf, type Latex } from "./formula";
+import { Outline } from "./outline";
 
 export type Options = {
   /**
@@ -9,13 +10,18 @@ export type Options = {
    * If it throws, the LaTeX stays as text.
    */
   render?: (tex: string, element: HTMLElement, displayMode: boolean) => void;
+  /** A selection in text with formulas gets one clean outline, drawn by textglide. With `false`, the browser colours them as it does. */
+  outline?: boolean;
 };
+
+/** Marks a part of the page that is left alone. */
+const OFF = "[data-pastemath=off]";
 
 /**
  * Formulas copy as LaTeX, and show as math when you paste them into a textarea. Works on the whole page,
  * for KaTeX, with fields that are added later too. Returns a function that turns it off again.
  */
-export function pastemath({ render }: Options = {}): () => void {
+export function pastemath({ render, outline = true }: Options = {}): () => void {
   const abort = new AbortController();
   const { signal } = abort;
   /** Every formula that was drawn, by its LaTeX. A field draws itself again after an undo, when the page may have changed. */
@@ -40,7 +46,9 @@ export function pastemath({ render }: Options = {}): () => void {
     }
     made ??= twin?.querySelector(".katex") ?? twin;
     if (made) drawn.set(key(latex), made);
-    return (made?.cloneNode(true) as Element | undefined) ?? null;
+    const copy = made?.cloneNode(true) as Element | undefined;
+    copy?.querySelector("[data-pastemath-outline]")?.remove();
+    return copy ?? null;
   };
 
   const onCopy = (event: ClipboardEvent) => {
@@ -49,8 +57,9 @@ export function pastemath({ render }: Options = {}): () => void {
     if (!now || now.rangeCount !== 1 || now.isCollapsed) return;
     const range = now.getRangeAt(0);
     const common = range.commonAncestorContainer;
+    const parent = common instanceof HTMLElement ? common : common.parentElement;
     // Text that can be edited is its editor's
-    if ((common instanceof HTMLElement ? common : common.parentElement)?.isContentEditable) return;
+    if (parent?.isContentEditable || parent?.closest(OFF)) return;
     const copy = readRange(range);
     if (!copy) return;
     event.clipboardData.setData("text/plain", copy.text);
@@ -60,7 +69,7 @@ export function pastemath({ render }: Options = {}): () => void {
 
   const onPaste = (event: ClipboardEvent) => {
     const area = event.target;
-    if (event.defaultPrevented || !event.clipboardData || !(area instanceof HTMLTextAreaElement) || area.readOnly || area.disabled || fields.has(area)) return;
+    if (event.defaultPrevented || !event.clipboardData || !(area instanceof HTMLTextAreaElement) || area.readOnly || area.disabled || area.closest(OFF) || fields.has(area)) return;
     const text = event.clipboardData.getData("text/plain").replace(/\r\n?/gu, "\n");
     learn(event.clipboardData);
     if (!split(text).some((part) => typeof part !== "string" && draw(part))) return;
@@ -102,6 +111,7 @@ export function pastemath({ render }: Options = {}): () => void {
     }
   };
 
+  if (outline) new Outline().watch(signal);
   document.addEventListener("copy", onCopy, { signal });
   document.addEventListener("paste", onPaste, { signal });
   document.addEventListener("keydown", onKey, { signal });

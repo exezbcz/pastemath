@@ -1,23 +1,34 @@
 import { clip, FORMULA, formulaAround, holds, isDisplay, pack, split, texOf, visiblePart } from "./formula";
 
 /** Holds text that belongs to the element itself, such as what was typed into a field. */
-const SKIPPED = "script, style, template, textarea, select, svg";
+export const SKIPPED = "script, style, template, textarea, select, svg";
 
 /** Stands for a dollar sign of the page's own until all of the text is known. No text has this character. */
 const DOLLAR = "\uFDD0";
 
 const isSelectable = (style: CSSStyleDeclaration): boolean => style.display !== "none" && style.visibility !== "hidden" && (style.userSelect || style.getPropertyValue("-webkit-user-select")) !== "none";
 
+/** Some answers put a formula on a button that opens it. Other buttons are not part of the text. */
+export const isRead = (node: Element, style: CSSStyleDeclaration): boolean => (node.localName === "button" ? node.querySelector(FORMULA) !== null : isSelectable(style));
+
+/** The element that all of a range is in, and which formulas the range takes. */
+export function takenBy(range: Range): { top: Element | null; takes: (formula: Element) => boolean } {
+  const common = range.commonAncestorContainer;
+  // A double click between the letters of a formula selects only a gap in it, but means the formula
+  const meant = formulaAround(common) ?? (/[^\s\u200b]/u.test(range.toString()) ? null : formulaAround(range.startContainer));
+  return {
+    top: formulaAround(common)?.parentElement ?? (common instanceof Element ? common : common.parentElement),
+    takes: (formula) => formula === meant || holds(range, formula),
+  };
+}
+
 /**
  * What a range copies as when a formula with LaTeX is in it, as plain and as rich text. Null when there is
  * none: then the browser's own copy is the right one. Reads the page and changes nothing in it.
  */
 export function readRange(range: Range): { text: string; html: string } | null {
-  const common = range.commonAncestorContainer;
-  const top = formulaAround(common)?.parentElement ?? (common instanceof Element ? common : common.parentElement);
-  // A double click between the letters of a formula selects only a gap in it, but means the formula
-  const meant = formulaAround(common) ?? (/[^\s\u200b]/u.test(range.toString()) ? null : formulaAround(range.startContainer));
-  if (!top || ![...top.querySelectorAll(FORMULA)].some((f) => texOf(f) && (f === meant || holds(range, f)))) return null;
+  const { top, takes } = takenBy(range);
+  if (!top || ![...top.querySelectorAll(FORMULA)].some((f) => texOf(f) && takes(f))) return null;
 
   // Without a window of its own, so that copied pictures don't load and custom elements don't start
   const inert = top.ownerDocument.implementation.createHTMLDocument("");
@@ -46,7 +57,7 @@ export function readRange(range: Range): { text: string; html: string } | null {
   };
 
   const visitFormula = (formula: Element, into: Node) => {
-    if (formula !== meant && !holds(range, formula)) return;
+    if (!takes(formula)) return;
     const tex = texOf(formula);
     const display = isDisplay(formula);
     const mark = display ? "$$" : "$";
@@ -67,12 +78,9 @@ export function readRange(range: Range): { text: string; html: string } | null {
     if (node instanceof Text) return visitText(node, into, parent, code);
     if (!(node instanceof Element) || node.matches(SKIPPED)) return;
     const style = getComputedStyle(node);
-    if (node.matches(FORMULA)) return isSelectable(style) ? visitFormula(node, into) : undefined;
-    // Some answers put a formula on a button that opens it. Other buttons are not part of the text
-    const button = node.localName === "button";
-    if (button && !node.querySelector(FORMULA)) return;
-    if (!button && !isSelectable(style)) return;
-    const copy = into.appendChild(button ? inert.createElement("span") : inert.importNode(node, false));
+    if (!isRead(node, style)) return;
+    if (node.matches(FORMULA)) return visitFormula(node, into);
+    const copy = into.appendChild(node.localName === "button" ? inert.createElement("span") : inert.importNode(node, false));
     if (node.localName === "br") return write("\n");
 
     const { display } = style;

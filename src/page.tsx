@@ -6,6 +6,7 @@ import { Panel, Shell } from "@/components/ui/surface";
 import { Hero } from "@/hero";
 import { asset, cn } from "@/lib/utils";
 import { CODE, INSTALL, REPO } from "@/setup";
+import { Tag } from "@/tool";
 
 const wide = "mx-auto max-w-[1182px] px-4 sm:px-6";
 
@@ -66,6 +67,20 @@ export function Page() {
             </ul>
           </section>
 
+          {/* The same words selected twice in Chrome 159, without pastemath and with it */}
+          <section id="selection" className="mt-28">
+            <h2>Selected math is one clean shape</h2>
+            <p className="prose-quiet mt-3 mb-8">Browsers color every letter of a formula on its own. pastemath uses <a className="link" href="https://ondrejpulc.com/textglide">textglide</a> to draw one outline around exactly what you copy.</p>
+            <div className="grid gap-x-5 gap-y-6 rounded-[28px] bg-surface px-3 pt-4 pb-3 sm:grid-cols-2 sm:p-9">
+              {[{ id: "browser", name: "Browser", note: "a box per letter" }, { id: "outline", name: "pastemath", note: "one outline", good: true }].map(({ id, ...tag }) => (
+                <div key={id} className="grid min-w-0 justify-items-center gap-3">
+                  <Tag {...tag} />
+                  <img src={asset(`selection/${id}.webp`)} width={1000} height={400} loading="lazy" decoding="async" className="block h-auto w-full rounded-2xl ring-1 ring-black/8" alt={tag.good ? "The same sentence with one blue shape around all of it" : "A sentence with two formulas, selected: every letter has a blue box of its own, with gaps between them"} />
+                </div>
+              ))}
+            </div>
+          </section>
+
           <section id="value" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
             <div>
               <h2>Your site still gets plain LaTeX</h2>
@@ -77,7 +92,7 @@ export function Page() {
           <section id="use" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
             <div>
               <h2>Add it to your site</h2>
-              <p className="prose-quiet mt-3">Call it once, with any framework. It is 8 KB (min+gzip), and your visitors install nothing.</p>
+              <p className="prose-quiet mt-3">Call it once, with any framework. It is 13 KB (min+gzip), and your visitors install nothing.</p>
             </div>
             <Shell className="min-w-0">
               {/* On a phone the hero doesn't show it */}

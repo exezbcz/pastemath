@@ -3,7 +3,7 @@ import { Chat, Today } from "@/chat";
 import { Button } from "@/components/ui/action-button";
 
 /** Who does it, and what you get from it in two or three words. Grey cross for how it is today, green check for this project. */
-function Tag({ good, name, note }: { good?: boolean; name: string; note: string }) {
+export function Tag({ good, name, note }: { good?: boolean; name: string; note: string }) {
   return (
     <div className="flex h-9 w-fit items-center gap-2 rounded-full bg-white pr-4 pl-3 text-[14px] font-medium whitespace-nowrap ring-1 ring-black/8 max-sm:h-8 max-sm:text-[13px]">
       <svg viewBox="0 0 36 36" className="size-4" fill="none" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" stroke="#fff" aria-hidden="true"><circle cx="18" cy="18" r="18" fill={good ? "#1f9d57" : "#a3a4aa"} stroke="none" /><path d={good ? "m10.8 18.7 5.4 5.2 9.4-11.3" : "m12.5 12.5 11 11m0-11-11 11"} /></svg>
