@@ -266,6 +266,13 @@ const cases = {
     },
     fixed: [["so ", 0], ["so $x$", 1], ["so ", 0], ["so $x$", 1], ["so ", 0], ["so ", 0], ["so $x$", 1]],
   },
+  "MathML without KaTeX, that carries its LaTeX": {
+    run: async (tab) => {
+      await tab.evaluate(() => { document.querySelector("#line").innerHTML = 'Area <math><semantics><mrow><mi>π</mi><msup><mi>r</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\\pi r^2</annotation></semantics></math> here'; });
+      await copy(tab, "#line"); await paste(tab, "#plain"); return [await value(tab, "#plain"), await drawn(tab)];
+    },
+    fixed: ["Area $\\pi r^2$ here", 1],
+  },
   "a letter built in steps, as on a Czech or a Japanese keyboard, is one step back": {
     // Only Chromium lets a test do this
     only: "chromium",

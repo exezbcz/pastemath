@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/copy-button";
 import { Panel, Shell } from "@/components/ui/surface";
 import { Hero } from "@/hero";
 import { asset, cn } from "@/lib/utils";
-import { CODE, REPO } from "@/setup";
+import { CODE, INSTALL, REPO } from "@/setup";
 
 const wide = "mx-auto max-w-[1182px] px-4 sm:px-6";
 
@@ -17,10 +17,9 @@ const sites = [
 ];
 
 const questions = [
-  { q: "Can I use it in ChatGPT?", a: "No. pastemath is for people who build websites. It is not a browser extension." },
+  { q: "Can I use it in ChatGPT?", a: "No. It is for sites that you build. A formula copied on a site without pastemath is already broken, and pastemath can't repair it." },
   { q: "Which formulas does it copy?", a: "The ones a page draws with KaTeX, as ChatGPT does. The LaTeX is already in the page, and pastemath puts it into the clipboard." },
   { q: "Which text boxes show the formula?", a: "Every textarea. A rich text editor such as TipTap gets clean LaTeX as text, not a drawn formula." },
-  { q: "What if I copy on a site without it?", a: "Then the formula is already broken when it is copied, and pastemath can't repair it." },
   { q: "Where was it tested?", a: "With real copying and pasting in Chrome's engine and in Safari's, on a Mac. Not yet in Firefox." },
 ];
 
@@ -55,11 +54,11 @@ export function Page() {
           {/* If big sites have the problem: three real pictures of it, each tried today. */}
           <section id="sites" className="mt-28">
             <h2>ChatGPT is not the only one</h2>
-            <p className="prose-quiet mt-3 mb-8">I copied the blue part of each page and pasted it into a text editor. This is what was left of the formula, in Chrome on 30 December 2026.</p>
+            <p className="prose-quiet mt-3 mb-8">I copied the blue part of each page into a rich text editor, ProseMirror. This is what was left of the formula, in Chrome on 30 December 2026.</p>
             <ul className="grid gap-x-5 gap-y-6 sm:grid-cols-3">
               {sites.map((site) => (
                 <li key={site.id} className="min-w-0">
-                  <img src={asset(`sites/${site.id}.webp`)} width={804} height={541} loading="lazy" decoding="async" className="block h-auto w-full rounded-2xl ring-1 ring-black/8" alt={`A formula selected on ${site.name}`} />
+                  <img src={asset(`sites/${site.id}.webp`)} width={804} height={316} loading="lazy" decoding="async" className="block h-auto w-full rounded-2xl ring-1 ring-black/8" alt={`A formula selected on ${site.name}`} />
                   <h3 className="mt-3">{site.name}</h3>
                   <p className="mt-2 rounded-2xl bg-white px-4 py-3 text-[16px] leading-normal wrap-anywhere ring-1 ring-black/8">{site.pasted}</p>
                 </li>
@@ -81,6 +80,8 @@ export function Page() {
               <p className="prose-quiet mt-3">Call it once, with any framework. It is 8 KB (min+gzip), and your visitors install nothing.</p>
             </div>
             <Shell className="min-w-0">
+              {/* On a phone the hero doesn't show it */}
+              <Panel className="mb-1.5 overflow-x-auto p-3 font-mono text-[12px] leading-6 sm:hidden"><code>{INSTALL}</code></Panel>
               <div className="flex h-9 items-center justify-between pr-1 pb-1 pl-3 text-[13px] font-medium">
                 main.js
                 <CopyButton className="button-quiet" text={CODE} />
@@ -125,9 +126,9 @@ function Value() {
   return (
     <Shell className="min-w-0">
       <div className="flex h-9 items-center pb-1 pl-3 text-[13px] font-medium">What people see</div>
-      <Panel className="min-h-[92px] px-5 py-3"><MathBox name="sum" label="A text box with pastemath" onText={setText} /></Panel>
+      <Panel className="px-5 py-4 [&_.katex]:whitespace-nowrap"><MathBox name="answer" label="A text box with pastemath" onText={setText} /></Panel>
       <div className="flex h-10 items-center pt-1 pl-3 text-[13px] font-medium">What your site gets</div>
-      <Panel className="min-h-[72px] px-5 py-4 font-mono text-[13px] leading-6 wrap-anywhere whitespace-pre-wrap" aria-live="off">{text}</Panel>
+      <Panel className="min-h-14 px-5 py-4 font-mono text-[13px] leading-6 wrap-anywhere whitespace-pre-wrap" aria-live="off">{text}</Panel>
     </Shell>
   );
 }

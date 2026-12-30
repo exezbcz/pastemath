@@ -10,7 +10,7 @@ function Words({ github }: HeroProps) {
   return (
     <div className="mx-auto max-w-[780px] pt-6 pb-6 text-center sm:pt-14 sm:pb-10">
       <h1 className="text-[34px] leading-[1.08] tracking-[-0.035em] sm:text-[38px] lg:text-[48px]">Copy and paste math without breaking it</h1>
-      <p className="mx-auto mt-4 max-w-[600px] text-[17px] leading-normal text-balance text-muted-foreground">pastemath is a free JavaScript library that shows pasted formulas as real math in a text box.</p>
+      <p className="mx-auto mt-4 max-w-[600px] text-[17px] leading-normal text-balance text-muted-foreground">pastemath is a free JavaScript library: math copied on your site stays math when pasted.</p>
       <div className="mx-auto mt-6 grid w-fit grid-cols-[auto_auto] justify-center gap-2">
         <a ref={github} className="button button-dark" href={REPO}><GithubLogo weight="fill" className="size-4" aria-hidden="true" />GitHub</a>
         <CopyButton className="button" text={PROMPT}>Setup prompt</CopyButton>
@@ -26,7 +26,7 @@ export function Hero({ github }: HeroProps) {
     <section id="top" className="mx-auto max-w-[1182px] px-4 sm:px-6">
       <Words github={github} />
       <div id="try" role="group" aria-label="Try pastemath"><Tool /></div>
-      <p className="mt-3 text-center text-[13px] text-muted-foreground">Made to look like chatgpt.com on 30 December 2026. ChatGPT does not use pastemath.</p>
+      <p className="mx-auto mt-3 max-w-[620px] text-center text-[13px] text-balance text-muted-foreground">Made to look like ChatGPT on 30 December 2026. It doesn't use pastemath, and its own text box, a rich text editor, would get the LaTeX as text.</p>
     </section>
   );
 }
