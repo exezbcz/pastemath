@@ -28,10 +28,14 @@ export declare class Field {
     private grows;
     private last;
     private readonly gaps;
+    private readonly breaks;
+    /** Closes the layer. The last line needs something in it to be a line. */
+    private readonly end;
     private left;
     constructor(area: HTMLTextAreaElement, draw: Draw, learn: (data: DataTransfer) => void, closed: () => void);
     /** Puts text where the selection is, as a paste does. */
     insert(text: string): void;
+    /** Takes away what is selected, or the formula or line break beside the caret. In the middle of text, that is left to the browser. */
     private erase;
     close(): void;
     /** Shows a new text, tells the page about it and remembers it for an undo. */
@@ -55,7 +59,7 @@ export declare class Field {
     private select;
     private get focused();
     private focus;
-    /** How long the formula or the line break right beside a place in the text is. Zero when there is a letter. */
+    /** How long the formula, the line break or the lonely letter right beside a place in the text is. Zero when there is more text. */
     private beside;
     /** Someone typed, and the browser has already put it into the layer. */
     private typed;
@@ -67,6 +71,8 @@ export declare class Field {
     private copy;
     /** The page listens for keys on the textarea, for example for Enter to send. It hears them there and can keep them. */
     private key;
+    /** A textarea keeps its caret when the focus goes. Chrome still has it by then, and WebKit doesn't, so it is also kept when it moves. */
+    private keepCaret;
     /** For the page, the focus never leaves the textarea while it is in the layer. */
     private focusMoved;
     /** Makes the textarea as high as the layer needs, within the page's own limits. */

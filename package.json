@@ -7,7 +7,7 @@
     "site": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "library": "node scripts/library.mjs",
-    "test": "npm run --silent library && node tests/pastemath.mjs"
+    "test": "npm run --silent library && node tests/pastemath.mjs && node tests/typing.mjs"
   },
   "devDependencies": {
     "@phosphor-icons/react": "^2.1.10",
