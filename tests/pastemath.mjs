@@ -340,8 +340,8 @@ const cases = {
     fixed: [1, HIDDEN, true],
   },
   "words without a formula keep the browser's own colour": {
-    run: async (tab) => { await drag(tab, "#words"); const [shapes] = await outline(tab); await tab.mouse.up(); return [shapes, await tab.locator("html[data-pastemath-outlined]").count()]; },
-    fixed: [0, 0], same: true,
+    run: async (tab) => { await yellow(tab); await drag(tab, "#words"); const [shapes, own] = await outline(tab); await tab.mouse.up(); return [shapes, own]; },
+    fixed: [0, "rgb(255, 220, 0)"], same: true,
   },
   "the outline is in the text box too, and goes with the formula": {
     run: async (tab) => {
@@ -365,6 +365,63 @@ const cases = {
       return seen;
     },
     fixed: Array(4).fill([true, true, 1]),
+  },
+  "the outline is never cut off by a card that paints nothing outside itself": {
+    run: async (tab) => {
+      const seen = [];
+      for (const css of ["contain:paint", "content-visibility:auto", "clip-path:inset(0)", "contain:none"]) {
+        await tab.evaluate((css) => { document.querySelector("#line").style.cssText = css; getSelection().setBaseAndExtent(document.querySelector("#line").firstChild, 0, document.querySelector("#words").firstChild, 5); }, css);
+        await yellow(tab); await tab.waitForTimeout(80);
+        // Either the outline lies where nothing cuts it off, or the browser's own colour is there
+        seen.push(await tab.evaluate(() => { const card = document.querySelector("[data-pastemath-outline]")?.closest("#line"); return !card || !card.style.cssText || card.style.contain === "none"; }));
+      }
+      return seen;
+    },
+    fixed: [true, true, true, true], same: true,
+  },
+  "the outline stays on its words when the page moves the formula": {
+    run: async (tab) => {
+      await tab.evaluate(() => { const line = document.querySelector("#line"); line.style.whiteSpace = "nowrap"; line.querySelector(".katex").insertAdjacentHTML("beforebegin", "<i id=gap style='display:inline-block;width:1px'></i>"); getSelection().setBaseAndExtent(line.firstChild, 0, line.lastChild, 3); });
+      await tab.waitForTimeout(80); const off = () => tab.evaluate(() => { const range = document.createRange(); range.setStart(document.querySelector("#line").firstChild, 0); range.setEnd(document.querySelector("#line").firstChild, 3); return Math.abs(document.querySelector("[data-pastemath-outline] path").getBoundingClientRect().left - range.getBoundingClientRect().left) < 6; });
+      const before = await off(); await tab.evaluate(() => (document.querySelector("#gap").style.width = "90px")); await tab.waitForTimeout(80); return [before, await off()];
+    },
+    fixed: [true, true],
+  },
+  "a page that is stretched or turned keeps the browser's own colour, one that is only scaled gets the outline": {
+    run: async (tab) => {
+      const seen = []; await yellow(tab);
+      for (const transform of ["scaleY(2)", "rotate(20deg)", "rotate(90deg)", "scale(0.7)", "translate(9px, 4px)"]) {
+        await tab.evaluate((transform) => { document.querySelector("#answer").style.transform = transform; getSelection().removeAllRanges(); }, transform); await tab.waitForTimeout(50);
+        await tab.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector("#line")); getSelection().addRange(range); }); await tab.waitForTimeout(80); seen.push((await outline(tab))[1] === HIDDEN);
+      }
+      return seen;
+    },
+    fixed: [false, false, false, true, true],
+  },
+  "text in columns keeps the browser's own colour, because columns cut an outline into pieces": {
+    run: async (tab) => {
+      await yellow(tab); await tab.evaluate(() => { const columns = document.createElement("div"); columns.style.columns = "2"; columns.id = "columns"; document.querySelector("#line").replaceWith(columns); columns.append(...[1, 2, 3].map(() => Object.assign(document.createElement("p"), { innerHTML: document.querySelector("#matrix").innerHTML + " and words" }))); });
+      const pick = async (a, z) => { await tab.evaluate(([a, z]) => { const range = document.createRange(); range.setStart(document.querySelector(a), 0); range.setEnd(document.querySelector(z), 1); getSelection().removeAllRanges(); getSelection().addRange(range); }, [a, z]); await tab.waitForTimeout(80); return tab.evaluate(() => { const svg = document.querySelector("[data-pastemath-outline]"); return [Boolean(svg), Boolean(svg?.closest("#columns"))]; }); };
+      return [await pick("#columns p", "#columns p:last-child"), await pick("#columns p", "#matrix")];
+    },
+    fixed: [[false, false], [true, false]],
+  },
+  "nothing is left in the page when it is switched off, however often": {
+    run: async (tab) => {
+      const select = () => tab.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector("#line")); getSelection().removeAllRanges(); getSelection().addRange(range); });
+      const clean = await tab.evaluate(() => { window.off?.(); return document.documentElement.outerHTML.length; });
+      for (let i = 0; i < 3; i++) { await tab.evaluate(async () => { const { pastemath } = await import("/lib.js"); window.off = pastemath(); }).catch(() => {}); await select(); await tab.waitForTimeout(60); await tab.evaluate(() => window.off?.()); }
+      return tab.evaluate((clean) => [document.adoptedStyleSheets.length, document.documentElement.outerHTML.length - clean], clean);
+    },
+    fixed: [0, 0],
+  },
+  "the page doesn't get longer when its last line is selected": {
+    run: async (tab) => {
+      await tab.evaluate(() => { document.body.style.margin = "0"; document.querySelector("#answer").append(document.querySelector("#line")); document.querySelector("#app").remove(); document.querySelectorAll("p > textarea, #rich").forEach((e) => e.remove()); document.querySelectorAll("p:empty").forEach((e) => e.remove()); document.querySelector("#line").style.margin = "0"; document.querySelector("#answer").style.paddingTop = "2000px"; });
+      const size = () => tab.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]); const before = await size();
+      await tab.evaluate(() => { scrollTo(0, 9999); const range = document.createRange(); range.selectNodeContents(document.querySelector("#line")); getSelection().removeAllRanges(); getSelection().addRange(range); }); await tab.waitForTimeout(80); return JSON.stringify(await size()) === JSON.stringify(before);
+    },
+    fixed: true, same: true,
   },
   "outline: false leaves the selection to the browser": {
     run: async (tab) => { await yellow(tab); await drag(tab, "#line"); const [shapes, own] = await outline(tab); await tab.mouse.up(); return [shapes, own]; },

@@ -20,7 +20,7 @@ import { pastemath } from "pastemath";
 const off = pastemath(); // once, in the browser
 ```
 
-It works on the whole page, also for text boxes that are added later, and returns a function that switches it off again. About 13 KB (min+gzip), nothing else to install, any framework. In React, call it in an effect:
+It works on the whole page, also for text boxes that are added later, and returns a function that switches it off again. About 14 KB (min+gzip), nothing else to install, any framework. In React, call it in an effect:
 
 ```js
 useEffect(() => pastemath(), []);
@@ -60,7 +60,7 @@ If it throws, the LaTeX stays as text.
 - A formula copied on a site without pastemath, such as ChatGPT, is already broken on the clipboard. pastemath can't repair it.
 - Rich text editors, such as TipTap or ProseMirror, get clean LaTeX as text. The formula isn't drawn there.
 - Formulas that a page draws without KaTeX copy as they do today, unless their MathML carries the LaTeX in an `annotation`.
-- iPhones and iPads draw selections where a page can't reach them, so there they look as always.
+- iPhones and iPads draw selections where a page can't reach them, so there they look as always. So does text in CSS columns, and text that is turned or stretched.
 - A drawn formula can't be edited. Delete it, or change its LaTeX somewhere else and paste it again.
 
 KaTeX has its own [copy-tex](https://github.com/KaTeX/KaTeX/tree/main/contrib/copy-tex) extension for the copying half. Use one of the two.

@@ -6,6 +6,8 @@
 export declare class Outline {
     private readonly svg;
     private readonly path;
+    /** Not to be seen. It tells where the outline's corner is and how much the page is scaled there. */
+    private readonly ruler;
     private readonly styles;
     constructor();
     /** Follows the selection until `signal` says stop. */

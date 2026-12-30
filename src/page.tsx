@@ -92,7 +92,7 @@ export function Page() {
           <section id="use" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
             <div>
               <h2>Add it to your site</h2>
-              <p className="prose-quiet mt-3">Call it once, with any framework. It is 13 KB (min+gzip), and your visitors install nothing.</p>
+              <p className="prose-quiet mt-3">Call it once, with any framework. It is 14 KB (min+gzip), and your visitors install nothing.</p>
             </div>
             <Shell className="min-w-0">
               {/* On a phone the hero doesn't show it */}

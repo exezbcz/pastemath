@@ -10,14 +10,22 @@ const isEmpty = (box: Box): boolean => box.right <= box.left || box.bottom <= bo
 /** Whether two boxes stand side by side: the middle of one is within the height of the other. */
 const inLine = (a: Box, b: Box): boolean => [[a, b], [b, a]].some(([one, two]) => { const middle = (one!.top + one!.bottom) / 2; return middle > two!.top && middle < two!.bottom; });
 
-const cutsOff = (style: CSSStyleDeclaration): boolean => style.overflowX !== "visible" || style.overflowY !== "visible";
+/** Columns cut what is higher than they are into pieces, an outline too. */
+const hasColumns = (style: CSSStyleDeclaration): boolean => style.columnCount !== "auto" || style.columnWidth !== "auto";
+
+/** Whether an element shows nothing outside of itself. Long pages often do that to every part, with `content-visibility`. */
+const cutsOff = (style: CSSStyleDeclaration): boolean =>
+  hasColumns(style) ||
+  style.overflowX !== "visible" || style.overflowY !== "visible" || style.clipPath !== "none" || /paint|strict|content/u.test(style.contain) || (style.contentVisibility || "visible") !== "visible";
+
+const isPlace = (style: CSSStyleDeclaration): boolean =>
+  style.position !== "static" ||
+  [style.transform, style.translate, style.rotate, style.scale, style.perspective, style.filter, style.backdropFilter].some((value) => value && value !== "none") ||
+  /paint|layout|strict|content/u.test(style.contain) || (style.contentVisibility || "visible") !== "visible";
 
 /** What an element with `position: absolute` in `host` is placed by. Only from there up can anything cut it off. */
 function placedBy(host: Element): Element {
-  for (let at: Element | null = host; at; at = at.parentElement) {
-    const { position, transform, filter, contain } = getComputedStyle(at);
-    if (position !== "static" || transform !== "none" || filter !== "none" || /paint|layout|strict|content/u.test(contain)) return at;
-  }
+  for (let at: Element | null = host; at; at = at.parentElement) if (isPlace(getComputedStyle(at))) return at;
   return host.ownerDocument.documentElement;
 }
 
@@ -53,7 +61,7 @@ function level(boxes: Box[], em: number): Box[] {
 }
 
 const STYLES = `
-[data-pastemath-outlined]::selection, [data-pastemath-outlined] :not(input, textarea)::selection { background: transparent !important; color: currentcolor !important; }
+:root::selection, :root :not(input, textarea)::selection { background: transparent !important; color: currentcolor !important; }
 @media print { [data-pastemath-outline] { display: none !important; } }`;
 
 /**
@@ -64,6 +72,8 @@ const STYLES = `
 export class Outline {
   private readonly svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   private readonly path = this.svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+  /** Not to be seen. It tells where the outline's corner is and how much the page is scaled there. */
+  private readonly ruler = this.svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "rect"));
   private readonly styles = new CSSStyleSheet();
 
   constructor() {
@@ -72,6 +82,9 @@ export class Outline {
     this.svg.setAttribute("aria-hidden", "true");
     // KaTeX and many pages have styles for every svg
     this.svg.style.cssText = "position:absolute;display:block;left:0;top:0;width:1px;height:1px;min-width:0;max-width:none;margin:0;overflow:visible;pointer-events:none;fill:var(--textglide-color,#1683d8);stroke:var(--textglide-color,#1683d8)";
+    this.ruler.setAttribute("width", "100");
+    this.ruler.setAttribute("height", "200");
+    this.ruler.style.cssText = "visibility:hidden;stroke:none";
     this.path.style.cssText = "fill:inherit;stroke:inherit;stroke-width:1.5px;stroke-linejoin:round";
   }
 
@@ -91,12 +104,15 @@ export class Outline {
       changed.disconnect();
       if (!area) return;
       resized.observe(area);
-      changed.observe(area, { childList: true, subtree: true });
+      changed.observe(area, { childList: true, characterData: true, attributeFilter: ["class", "style"], subtree: true });
     };
     const later = () => void (frame ||= requestAnimationFrame(draw));
     const resized = new ResizeObserver(later);
-    // The page may have put new formulas in the place of the one that the outline lies in
-    const changed = new MutationObserver(() => !this.svg.isConnected && later());
+    // The page may move the formula that the outline lies in, or put a new one in its place
+    const changed = new MutationObserver((changes) => {
+      const isOwn = ({ target, addedNodes, removedNodes }: MutationRecord) => this.svg.contains(target) || (addedNodes.length + removedNodes.length === 1 && (addedNodes[0] ?? removedNodes[0]) === this.svg);
+      if (!this.svg.isConnected || !changes.every(isOwn)) later();
+    });
     document.addEventListener("selectionchange", later, { signal });
     addEventListener("resize", () => around && later(), { signal });
     addEventListener("scroll", () => around && later(), { capture: true, passive: true, signal });
@@ -111,9 +127,9 @@ export class Outline {
   /** Draws the outline around a range, or takes it away. Returns the paragraph, or more, that all of it is in. */
   show(range: Range | null): Element | null {
     const area = range && !matchMedia("(forced-colors: active)").matches ? this.draw(range) : null;
-    document.documentElement.toggleAttribute("data-pastemath-outlined", area !== null);
     const sheets = document.adoptedStyleSheets;
     if (area && !sheets.includes(this.styles)) document.adoptedStyleSheets = [...sheets, this.styles];
+    if (!area && sheets.includes(this.styles)) document.adoptedStyleSheets = sheets.filter((sheet) => sheet !== this.styles);
     if (!area) this.svg.remove();
     return area;
   }
@@ -157,12 +173,19 @@ export class Outline {
       else for (const child of node.childNodes) visit(child, inside(node, style, within));
     };
     let within = near;
-    for (let at: Element | null = top; at; at = at.parentElement) within = inside(at, getComputedStyle(at), within);
+    for (let at: Element | null = top; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (hasColumns(style)) return null;
+      within = inside(at, style, within);
+    }
     for (const child of top.childNodes) visit(child, within);
     if (!boxes.length) return null;
 
     if (this.svg.parentNode !== host) host.append(this.svg);
-    const { left, top: up, width: zoom } = this.svg.getBoundingClientRect();
+    const { left, top: up, width, height: tall } = this.ruler.getBoundingClientRect();
+    const zoom = width / 100;
+    // Boxes on the screen say nothing about text that is turned or stretched
+    if (!zoom || Math.abs(tall / width - 2) > 0.02) return null;
     const style = getComputedStyle(host.parentElement!);
     const em = parseFloat(style.fontSize);
     // In the page's own pixels, counted from a corner with some room for the rounding
