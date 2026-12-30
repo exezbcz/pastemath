@@ -9,7 +9,7 @@ import { CODE, REPO } from "@/setup";
 
 const wide = "mx-auto max-w-[1182px] px-4 sm:px-6";
 
-/** Real pages at phone width in Chrome 159, 30 December 2026. `pasted` is what a rich text editor got from Cmd+C and Cmd+V: launch/probe/drag.mjs */
+/** Real pages at phone width in Chrome 159, 30 December 2026. `pasted` is what a rich text editor got from a real mouse, Cmd+C and Cmd+V. */
 const sites = [
   { id: "wikipedia", name: "Wikipedia", pasted: "x=−b±b2−4ac2a," },
   { id: "arxiv", name: "arXiv", pasted: "Attention(Q,K,V)=softmax(QKTdk)V" },

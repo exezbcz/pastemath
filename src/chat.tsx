@@ -16,7 +16,7 @@ export function Formula({ name, className, ref }: { name: Name; className?: stri
   return <div ref={ref} className={className} dangerouslySetInnerHTML={{ __html: formulas[name].html }} />;
 }
 
-/** What a rich text editor keeps of a copy: the text, and an empty line between paragraphs. The same as ProseMirror, letter by letter, in Chrome and in WebKit: launch/probe/today.mjs */
+/** What a rich text editor keeps of a copy: the text, and an empty line between paragraphs. The same as ProseMirror, letter by letter, in Chrome and in WebKit. */
 const textOf = (html: string) => {
   const page = new DOMParser().parseFromString(html, "text/html");
   page.querySelectorAll("annotation").forEach((a) => a.remove());

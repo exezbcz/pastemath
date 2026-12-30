@@ -10,7 +10,7 @@ pastemath();
 /** An answer with its formulas inside the sentence, as ChatGPT writes them. */
 const ANSWER = "<b>Pythagoras:</b> $a^2+b^2=c^2$, so $c=\\sqrt{a^2+b^2}$.";
 const html = ANSWER.replace(/\$([^$]+)\$/gu, (_, tex: string) => katex.renderToString(tex));
-/** What a rich text box like ChatGPT's gets from the same copy, letter by letter. Measured with a real mouse, Cmd+C and Cmd+V, the same in Chrome and WebKit: node launch/probe/sentence.mjs */
+/** What a rich text box like ChatGPT's gets from the same copy, letter by letter. Measured with a real mouse, Cmd+C and Cmd+V, the same in Chrome and WebKit. */
 const BROKEN = "Pythagoras: a2+b2=c2a2+b2=c2, so c=a2+b2c=a2+b2.";
 
 /** `reach` is where the mouse is while it selects, in the chat's own pixels. The browser itself says which letters that takes. */
