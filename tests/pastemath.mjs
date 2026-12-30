@@ -266,6 +266,19 @@ const cases = {
     },
     fixed: [["so ", 0], ["so $x$", 1], ["so ", 0], ["so $x$", 1], ["so ", 0], ["so ", 0], ["so $x$", 1]],
   },
+  "a letter built in steps, as on a Czech or a Japanese keyboard, is one step back": {
+    // Only Chromium lets a test do this
+    only: "chromium",
+    run: async (tab) => {
+      const cdp = await tab.context().newCDPSession(tab), seen = [];
+      const build = async (...steps) => { for (const text of steps) await cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length }); };
+      await drop(tab, "#plain", { "text/plain": "$x$" }); await build("に", "にほ", "にほん"); await cdp.send("Input.insertText", { text: "日本" }); seen.push(await value(tab, "#plain"));
+      await tab.keyboard.press("ArrowLeft"); await tab.keyboard.press("ArrowRight"); await build("ｋ", "か", ""); seen.push(await value(tab, "#plain"));
+      await press(tab, "Meta+z"); seen.push(await value(tab, "#plain")); await press(tab, "Meta+Shift+z"); seen.push(await value(tab, "#plain"));
+      return seen;
+    },
+    fixed: ["$x$日本", "$x$日本", "$x$", "$x$日本"],
+  },
   "undo doesn't bring back what was sent": {
     run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Enter", "Meta+z"); return [await value(tab, "#chat"), JSON.parse(await tab.locator("#sent").innerText()).length]; },
     fixed: ["", 1],
@@ -288,8 +301,8 @@ const test = async (name) => {
   const browser = await playwright[name].launch().catch(() => null);
   if (!browser) return [`${name}: not on this Mac, NOT TESTED`];
   const lines = [`${name} ${browser.version()}`];
-  for (const [what, { run, fixed, same, options = "" }] of Object.entries(cases)) {
-    if (!what.includes(only)) continue;
+  for (const [what, { run, fixed, same, options = "", only: engine = name }] of Object.entries(cases)) {
+    if (!what.includes(only) || engine !== name) continue;
     const got = [];
     for (const on of [false, true]) {
       const tab = await browser.newPage({ viewport: { width: 800, height: 900 } });

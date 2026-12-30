@@ -33,6 +33,7 @@ export declare class Field {
     private readonly tabIndex;
     private readonly history;
     private at;
+    private building;
     private edited;
     private open;
     private writing;

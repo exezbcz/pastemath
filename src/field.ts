@@ -37,6 +37,7 @@ export class Field {
   private readonly tabIndex: string | null;
   private readonly history: State[];
   private at: number;
+  private building = false;
   private edited = { when: 0, by: 0 };
   private open = true;
   private writing = false;
@@ -200,7 +201,8 @@ export class Field {
   private remember(state: State, typing: boolean): void {
     // Letters typed one after the other are taken back together, and so are deleted ones
     const [last, now] = [this.last.length, state.value.length];
-    const together = typing && Math.sign(now - last) === this.edited.by && Date.now() - this.edited.when < 800;
+    // A letter that is still being put together replaces what there was of it
+    const together = this.building || (typing && Math.sign(now - last) === this.edited.by && Date.now() - this.edited.when < 800);
     this.history.length = this.at + 1;
     if (together) this.history[this.at] = state;
     else this.at = this.history.push(state) - 1;
@@ -361,6 +363,9 @@ export class Field {
     if (over) return composing ? undefined : this.show(this.history[this.at]!);
     const news = state.value !== this.last;
     if (news) this.remember(state, true);
+    // Started and given up again: nothing to take back
+    if (this.building && !composing && this.history[this.at - 1]?.value === state.value) this.history.length = this.at--;
+    this.building = composing;
     // Browsers leave things behind, or take the text beside a formula away. Letters that are still being put together stay as they are
     const tidy = layer.lastChild === this.end && [...layer.childNodes].every((n) => (this.gaps.has(n) ? n.textContent === GAP : n instanceof Text || n === this.end || this.breaks.has(n) || (n as HTMLElement).dataset.pastemath)) && this.formulas.every((f) => f.previousSibling instanceof Text && f.nextSibling instanceof Text);
     if (!tidy && !composing) this.show(state);
