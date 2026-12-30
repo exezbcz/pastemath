@@ -7,6 +7,16 @@ const SHARED = "font-family font-size font-style font-weight font-stretch font-v
 
 type State = { value: string; from: number; to: number };
 
+/** What was typed and pasted, and where in it an undo or a redo starts. */
+export type Past = { history: State[]; at: number };
+
+/** Which way the keys go in time: -1 for undo, 1 for redo, 0 for all others. */
+export function keysOf(event: KeyboardEvent): -1 | 0 | 1 {
+  const name = event.key.toLowerCase();
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || (name !== "z" && !(name === "y" && event.ctrlKey))) return 0;
+  return name === "z" && !event.shiftKey ? -1 : 1;
+}
+
 /** Takes no room and is not part of the text. Beside a formula, a caret needs some text to be in. */
 const GAP = "\u200B";
 
@@ -26,7 +36,7 @@ export class Field {
   private readonly ring: [name: string, value: string][];
   private readonly tabIndex: string | null;
   private readonly history: State[];
-  private at = 0;
+  private at: number;
   private edited = { when: 0, by: 0 };
   private open = true;
   private writing = false;
@@ -39,11 +49,12 @@ export class Field {
   private readonly end: HTMLElement;
   private left = "";
 
-  constructor(private readonly area: HTMLTextAreaElement, private readonly draw: Draw, private readonly learn: (data: DataTransfer) => void, private readonly closed: () => void) {
+  constructor(private readonly area: HTMLTextAreaElement, private readonly draw: Draw, private readonly learn: (data: DataTransfer) => void, private readonly closed: (past?: Past) => void, past?: Past) {
     const view = area.ownerDocument.defaultView!;
     const style = view.getComputedStyle(area);
     this.last = area.value;
-    this.history = [{ value: area.value, from: area.selectionStart, to: area.selectionEnd }];
+    this.history = past?.history ?? [{ value: area.value, from: area.selectionStart, to: area.selectionEnd }];
+    this.at = past?.at ?? 0;
     const row = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
     this.grows = style.getPropertyValue("field-sizing") === "content" || area.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) < row * 1.8;
     this.ring = ["outline", "outline-offset", "box-shadow", "border-color"].map((name) => [name, style.getPropertyValue(name)]);
@@ -106,6 +117,7 @@ export class Field {
     area.ownerDocument.addEventListener("selectionchange", () => this.keepCaret(this.focused), { signal });
     for (const type of ["keydown", "keypress", "keyup"] as const) layer.addEventListener(type, (e) => this.key(e), { signal });
     for (const type of ["focus", "focusin", "blur", "focusout"] as const) view.addEventListener(type, (e) => this.focusMoved(e as FocusEvent), { capture: true, signal });
+    view.addEventListener("click", (e) => this.settle(e), { capture: true, signal });
     view.addEventListener("scroll", (e) => e.target !== layer && this.place(), { capture: true, passive: true, signal });
     area.form?.addEventListener("reset", () => queueMicrotask(() => this.follow()), { signal });
 
@@ -113,7 +125,7 @@ export class Field {
     for (const box of [area, area.parentElement!, area.offsetParent]) if (box) this.resized.observe(box);
     this.changed = new view.MutationObserver(() => (layer.contentEditable = this.locked ? "false" : "plaintext-only"));
     for (let box: Element | null | undefined = area; box; box = box.parentElement?.closest("fieldset")) this.changed.observe(box, { attributes: true, attributeFilter: ["disabled", "readonly"] });
-    this.show(this.history[0]!);
+    this.show(this.history[this.at]!);
     if (area.ownerDocument.activeElement === area) this.focus();
   }
 
@@ -148,7 +160,8 @@ export class Field {
     return true;
   }
 
-  close(): void {
+  /** With `past`, an undo can bring the last formula back. */
+  close(past?: Past): void {
     if (!this.open) return;
     this.open = false;
     const { area, layer } = this;
@@ -169,7 +182,7 @@ export class Field {
     this.resized.disconnect();
     this.changed.disconnect();
     layer.remove();
-    this.closed();
+    this.closed(past);
   }
 
   /** Shows a new text, tells the page about it and remembers it for an undo. */
@@ -204,7 +217,7 @@ export class Field {
     this.writing = false;
     area.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
     if (!this.open) return;
-    if (!this.layer.querySelector("[data-pastemath]")) return this.close();
+    if (!this.layer.querySelector("[data-pastemath]")) return this.close({ history: this.history, at: this.at });
     this.size(height);
   }
 
@@ -266,8 +279,8 @@ export class Field {
     return [...this.layer.childNodes].map((node) => this.textOf(node)).join("");
   }
 
-  /** How many characters of the text come before a point in the layer. */
-  private offset(node: Node, offset: number): number {
+  /** How many characters of the text come before a point in the layer. A formula is taken whole, so a point in it is after it, or with `start` before it. */
+  private offset(node: Node, offset: number, start = false): number {
     const { layer } = this;
     if (node === layer) return [...layer.childNodes].slice(0, offset).reduce((sum, child) => sum + this.textOf(child).length, 0);
     let child = node;
@@ -275,10 +288,10 @@ export class Field {
       if (!child.parentNode) return this.last.length;
       child = child.parentNode;
     }
-    const start = this.offset(layer, [...layer.childNodes].indexOf(child as ChildNode));
-    if (child !== node || !(node instanceof Text)) return start + this.textOf(child).length;
+    const from = this.offset(layer, [...layer.childNodes].indexOf(child as ChildNode));
+    if (child !== node || !(node instanceof Text)) return from + (start ? 0 : this.textOf(child).length);
     const before = node.data.slice(0, offset);
-    return start + (this.gaps.has(node) ? before.replace(GAP, "") : before).length;
+    return from + (this.gaps.has(node) ? before.replace(GAP, "") : before).length;
   }
 
   private state(focused = this.focused): State {
@@ -286,7 +299,7 @@ export class Field {
     const value = this.read();
     if (!focused || !now?.rangeCount || !this.layer.contains(now.anchorNode) || !this.layer.contains(now.focusNode)) return { ...this.history[this.at]!, value };
     const range = now.getRangeAt(0);
-    return { value, from: this.offset(range.startContainer, range.startOffset), to: this.offset(range.endContainer, range.endOffset) };
+    return { value, from: this.offset(range.startContainer, range.startOffset, !range.collapsed), to: this.offset(range.endContainer, range.endOffset) };
   }
 
   private point(offset: number): [Node, number] {
@@ -304,6 +317,18 @@ export class Field {
   private select(from: number, to: number): void {
     Object.assign(this.history[this.at]!, { from: Math.min(from, to), to: Math.max(from, to) });
     if (this.focused) this.area.ownerDocument.getSelection()!.setBaseAndExtent(...this.point(from), ...this.point(to));
+  }
+
+  /** After a click in a formula, the caret goes to the side that is nearer. After a double click, the formula is selected. */
+  private settle(event: MouseEvent): void {
+    const now = this.area.ownerDocument.getSelection();
+    const hit = this.formulas.find((f) => f.contains(now?.anchorNode ?? null) || f.contains(now?.focusNode ?? null));
+    if (!hit) return;
+    const { from, to } = this.state(true);
+    const { left, width } = hit.getBoundingClientRect();
+    const at = now!.isCollapsed && event.clientX < left + width / 2 ? to - this.textOf(hit).length : to;
+    this.select(now!.isCollapsed ? at : from, at);
+    if (!this.focused) this.focus();
   }
 
   private get focused(): boolean {
@@ -357,7 +382,7 @@ export class Field {
     event.preventDefault();
   }
 
-  private step(by: number): void {
+  step(by: number): void {
     const state = this.history[this.at + by];
     if (!state || this.locked) return;
     this.at += by;
@@ -411,10 +436,12 @@ export class Field {
     if (kept) return event.preventDefault();
     if (event.type !== "keydown" || !this.open || event.altKey || event.isComposing) return;
     const name = event.key.toLowerCase();
-    if (event.metaKey || event.ctrlKey) {
-      if (name !== "z" && !(name === "y" && event.ctrlKey)) return;
+    const by = keysOf(event);
+    if (by) {
       event.preventDefault();
-      this.step(name === "z" && !event.shiftKey ? -1 : 1);
+      this.step(by);
+    } else if (event.metaKey || event.ctrlKey) {
+      return;
     } else if (name === "backspace" || name === "delete") {
       // On an empty line browsers may find nothing to delete, and then say nothing
       if (this.erase(name === "delete" ? 1 : -1)) event.preventDefault();

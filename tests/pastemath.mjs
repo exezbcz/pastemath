@@ -236,6 +236,40 @@ const cases = {
     },
     fixed: [["x \\\\[2pt] y", "z"], true],
   },
+  "click on a formula in the box: the caret goes beside it, and select all stays in the box": {
+    run: async (tab) => {
+      await copy(tab, "#line"); await paste(tab, "#plain"); const seen = [], first = tab.locator("[data-pastemath=field] [data-pastemath] .katex-html").first();
+      const click = async (part, clickCount = 1) => { const { x, y, width, height } = await first.boundingBox({ timeout: 1000 }); await tab.mouse.click(x + width * part, y + height / 2, { clickCount }); };
+      await click(0.8); await tab.keyboard.type("!"); seen.push(await value(tab, "#plain")); await click(0.2); await tab.keyboard.type("?"); seen.push(await value(tab, "#plain"));
+      await click(0.7, 2); await tab.keyboard.type("y"); seen.push(await value(tab, "#plain")); await click(0.5); await press(tab, "Meta+a"); await tab.keyboard.type("new"); seen.push(await value(tab, "#plain"));
+      return seen;
+    },
+    fixed: [LINE.replace("=0$", "=0$!"), LINE.replace("$ax", "?$ax").replace("=0$", "=0$!"), LINE.replace("$ax^2+bx+c=0$", "?y!"), "new"],
+  },
+  "double click on a formula in the page copies it": {
+    run: async (tab) => {
+      const seen = [];
+      for (const [x, y] of [[0.5, 0.25], [0.75, 0.3], [0.1, 0.5]]) {
+        const box = await tab.locator(".katex-display .katex-html").boundingBox(); await tab.mouse.dblclick(box.x + box.width * x, box.y + box.height * y); await tab.keyboard.press("Meta+c");
+        await tab.evaluate(() => (document.querySelector("#plain").value = "")); await paste(tab, "#plain"); seen.push(await value(tab, "#plain")); await tab.waitForTimeout(500);
+      }
+      return seen;
+    },
+    fixed: Array(3).fill(`$$${QUADRATIC}$$`),
+  },
+  "undo and redo when the only formula comes and goes": {
+    run: async (tab) => {
+      const seen = [], look = async () => seen.push([await value(tab, "#plain"), await drawn(tab)]);
+      await tab.click("#plain"); await tab.keyboard.type("so "); await drop(tab, "#plain", { "text/plain": "$x$" }); await press(tab, "Backspace"); await look(); await press(tab, "Meta+z"); await look();
+      await press(tab, "Meta+z"); await look(); await press(tab, "Meta+Shift+z"); await look(); await press(tab, "Meta+Shift+z"); await look(); await tab.keyboard.type("b"); await press(tab, "Meta+z"); await look(); await press(tab, "Meta+z"); await look();
+      return seen;
+    },
+    fixed: [["so ", 0], ["so $x$", 1], ["so ", 0], ["so $x$", 1], ["so ", 0], ["so ", 0], ["so $x$", 1]],
+  },
+  "undo doesn't bring back what was sent": {
+    run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Enter", "Meta+z"); return [await value(tab, "#chat"), JSON.parse(await tab.locator("#sent").innerText()).length]; },
+    fixed: ["", 1],
+  },
   "four hundred formulas": {
     run: async (tab) => {
       await tab.evaluate(() => { const line = document.querySelector("#line"); for (let i = 0; i < 199; i++) line.after(line.cloneNode(true)); });

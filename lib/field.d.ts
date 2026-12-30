@@ -1,5 +1,17 @@
 import { type Latex } from "./formula";
 export type Draw = (latex: Latex) => Element | null;
+type State = {
+    value: string;
+    from: number;
+    to: number;
+};
+/** What was typed and pasted, and where in it an undo or a redo starts. */
+export type Past = {
+    history: State[];
+    at: number;
+};
+/** Which way the keys go in time: -1 for undo, 1 for redo, 0 for all others. */
+export declare function keysOf(event: KeyboardEvent): -1 | 0 | 1;
 /**
  * Shows the formulas in a textarea. A textarea can only hold text, so a layer that can be typed into lies
  * over it, with the same text and the formulas drawn. The textarea stays where it is and always holds the
@@ -32,14 +44,15 @@ export declare class Field {
     /** Closes the layer. The last line needs something in it to be a line. */
     private readonly end;
     private left;
-    constructor(area: HTMLTextAreaElement, draw: Draw, learn: (data: DataTransfer) => void, closed: () => void);
+    constructor(area: HTMLTextAreaElement, draw: Draw, learn: (data: DataTransfer) => void, closed: (past?: Past) => void, past?: Past);
     /** Puts text where the selection is, as a paste does. */
     insert(text: string): void;
     /** What a textarea's own setRangeText does. */
     private setRange;
     /** Takes away what is selected, or the formula or line break beside the caret. In the middle of text, that is left to the browser. */
     private erase;
-    close(): void;
+    /** With `past`, an undo can bring the last formula back. */
+    close(past?: Past): void;
     /** Shows a new text, tells the page about it and remembers it for an undo. */
     private apply;
     private get locked();
@@ -54,12 +67,14 @@ export declare class Field {
     private textOf;
     private get formulas();
     private read;
-    /** How many characters of the text come before a point in the layer. */
+    /** How many characters of the text come before a point in the layer. A formula is taken whole, so a point in it is after it, or with `start` before it. */
     private offset;
     private state;
     private point;
     /** Like in a textarea, this doesn't take the focus. The caret is there when the focus comes. */
     private select;
+    /** After a click in a formula, the caret goes to the side that is nearer. After a double click, the formula is selected. */
+    private settle;
     private get focused();
     private focus;
     /** How long the formula, the line break or the lonely letter right beside a place in the text is. Zero when there is more text. */
@@ -68,7 +83,7 @@ export declare class Field {
     private typed;
     /** What browsers do in different ways, or wrong beside a formula, is done here. The rest is theirs, so that spelling and other keyboards work. */
     private beforeInput;
-    private step;
+    step(by: number): void;
     private paste;
     /** Copies the LaTeX of what is selected, together with how it looks. */
     private copy;
@@ -83,3 +98,4 @@ export declare class Field {
     /** Lays the layer exactly over the textarea. */
     private place;
 }
+export {};

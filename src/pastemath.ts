@@ -1,5 +1,5 @@
 import { readRange } from "./copy";
-import { Field, type Draw } from "./field";
+import { Field, keysOf, type Draw, type Past } from "./field";
 import { cleanMath, FORMULA, isDisplay, split, texOf, type Latex } from "./formula";
 
 export type Options = {
@@ -21,6 +21,8 @@ export function pastemath({ render }: Options = {}): () => void {
   /** Every formula that was drawn, by its LaTeX. A field draws itself again after an undo, when the page may have changed. */
   const drawn = new Map<string, Element>();
   const fields = new Map<HTMLTextAreaElement, Field>();
+  /** For the textareas whose last formula was deleted, so that an undo brings it back. */
+  const pasts = new WeakMap<HTMLTextAreaElement, Past>();
   const key = ({ tex, display }: Latex) => (display ? "$$" : "$") + tex;
 
   const draw: Draw = (latex) => {
@@ -65,9 +67,27 @@ export function pastemath({ render }: Options = {}): () => void {
     const [from, to] = [area.selectionStart, area.selectionEnd];
     if (area.maxLength >= 0 && area.value.length - (to - from) + text.length > area.maxLength) return;
     event.preventDefault();
-    const field = new Field(area, draw, learn, () => fields.delete(area));
+    open(area).insert(text);
+  };
+
+  const open = (area: HTMLTextAreaElement, past?: Past): Field => {
+    pasts.delete(area);
+    const field = new Field(area, draw, learn, (past) => {
+      fields.delete(area);
+      if (past) pasts.set(area, past);
+    }, past);
     fields.set(area, field);
-    field.insert(text);
+    return field;
+  };
+
+  const onKey = (event: KeyboardEvent) => {
+    const area = event.target as HTMLTextAreaElement;
+    const past = pasts.get(area);
+    const by = keysOf(event);
+    // What was typed since then is the browser's to take back
+    if (event.defaultPrevented || !past || !by || !past.history[past.at + by] || area.value !== past.history[past.at]!.value || area.readOnly) return;
+    event.preventDefault();
+    open(area, past).step(by);
   };
 
   /** Remembers the formulas that come with a paste. */
@@ -84,6 +104,7 @@ export function pastemath({ render }: Options = {}): () => void {
 
   document.addEventListener("copy", onCopy, { signal });
   document.addEventListener("paste", onPaste, { signal });
+  document.addEventListener("keydown", onKey, { signal });
   return () => {
     abort.abort();
     for (const field of [...fields.values()]) field.close();

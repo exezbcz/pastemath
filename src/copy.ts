@@ -15,7 +15,9 @@ const isSelectable = (style: CSSStyleDeclaration): boolean => style.display !== 
 export function readRange(range: Range): { text: string; html: string } | null {
   const common = range.commonAncestorContainer;
   const top = formulaAround(common)?.parentElement ?? (common instanceof Element ? common : common.parentElement);
-  if (!top || ![...top.querySelectorAll(FORMULA)].some((f) => texOf(f) && holds(range, f))) return null;
+  // A double click between the letters of a formula selects only a gap in it, but means the formula
+  const meant = formulaAround(common) ?? (/[^\s\u200b]/u.test(range.toString()) ? null : formulaAround(range.startContainer));
+  if (!top || ![...top.querySelectorAll(FORMULA)].some((f) => texOf(f) && (f === meant || holds(range, f)))) return null;
 
   // Without a window of its own, so that copied pictures don't load and custom elements don't start
   const inert = top.ownerDocument.implementation.createHTMLDocument("");
@@ -32,7 +34,8 @@ export function readRange(range: Range): { text: string; html: string } | null {
 
   const visitText = (node: Text, into: Node, parent: CSSStyleDeclaration, code: boolean) => {
     const part = clip(range, node).toString();
-    if (!part) return;
+    // The second is the gap beside a formula in a text field
+    if (!part || part === "\u200b") return;
     const shown = code ? part : part.replaceAll("$", DOLLAR);
     into.appendChild(inert.createTextNode(shown));
     if (/^table(?!-c)/u.test(parent.display)) return;
@@ -43,7 +46,7 @@ export function readRange(range: Range): { text: string; html: string } | null {
   };
 
   const visitFormula = (formula: Element, into: Node) => {
-    if (!holds(range, formula)) return;
+    if (formula !== meant && !holds(range, formula)) return;
     const tex = texOf(formula);
     const display = isDisplay(formula);
     const mark = display ? "$$" : "$";

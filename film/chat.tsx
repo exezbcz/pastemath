@@ -7,21 +7,32 @@ import "./chat.css";
 
 pastemath();
 
-const FORMULA = "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}";
-const html = katex.renderToString(FORMULA, { displayMode: true });
-/** What a rich text box like ChatGPT's gets from the same copy, letter by letter. Measured with Cmd+C and Cmd+V in Chrome 159: node launch/probe/editor.mjs */
-const BROKEN = "x=−b±b2−4ac2ax=2a−b±b2−4ac";
+/** An answer with its formulas inside the sentence, as ChatGPT writes them. */
+const ANSWER = "<b>Pythagoras:</b> $a^2+b^2=c^2$, so $c=\\sqrt{a^2+b^2}$.";
+const html = ANSWER.replace(/\$([^$]+)\$/gu, (_, tex: string) => katex.renderToString(tex));
+/** What a rich text box like ChatGPT's gets from the same copy, letter by letter. Measured with a real mouse, Cmd+C and Cmd+V, the same in Chrome and WebKit: node launch/probe/sentence.mjs */
+const BROKEN = "Pythagoras: a2+b2=c2a2+b2=c2, so c=a2+b2c=a2+b2.";
 
-/** `marked` goes from 0 to 1 while the formula is being selected. */
-export function Chat({ fixed, marked, pasted, focused }: { fixed: boolean; marked: number; pasted: boolean; focused: boolean }) {
-  const formula = useRef<HTMLSpanElement>(null);
+/** `reach` is where the mouse is while it selects, in the chat's own pixels. The browser itself says which letters that takes. */
+export function Chat({ fixed, reach, pasted, focused }: { fixed: boolean; reach: [number, number] | null; pasted: boolean; focused: boolean }) {
+  const answer = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const text = answer.current!, chat = text.closest(".chat")!, name = fixed ? "marked-right" : "marked-left";
+    const box = chat.getBoundingClientRect(), by = box.width / parseFloat(getComputedStyle(chat).width);
+    const end = reach && document.caretPositionFromPoint(box.left + reach[0] * by, box.top + reach[1] * by);
+    if (!end || !text.contains(end.offsetNode)) return void CSS.highlights.delete(name);
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(end.offsetNode, end.offset);
+    CSS.highlights.set(name, new Highlight(range));
+  });
   const area = useRef<HTMLTextAreaElement>(null);
   // The right side is the real thing: what pastemath copies, pasted into a real textarea
   useLayoutEffect(() => {
     const box = area.current;
     if (!box || !pasted) return;
     const range = document.createRange();
-    range.selectNodeContents(formula.current!);
+    range.selectNodeContents(answer.current!);
     const copy = readRange(range)!;
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", copy.text);
@@ -33,8 +44,7 @@ export function Chat({ fixed, marked, pasted, focused }: { fixed: boolean; marke
   return (
     <div className="chat">
       <div className="answer">
-        <p>The <b style={{ fontWeight: 600 }}>quadratic formula</b> is:</p>
-        <div className="card"><span className="marked"><i style={{ width: `calc(${marked * 100}% + ${marked * 8}px)` }} /><span ref={formula} dangerouslySetInnerHTML={{ __html: html }} /></span></div>
+        <p ref={answer} dangerouslySetInnerHTML={{ __html: html }} />
       </div>
       <div className="composer">
         <div className="text">{fixed ? <textarea ref={area} rows={1} placeholder={focused ? "" : "Ask ChatGPT"} aria-label="Message" /> : <div className={pasted ? "plain" : "plain empty"}>{pasted ? BROKEN : focused ? " " : "Ask ChatGPT"}</div>}</div>

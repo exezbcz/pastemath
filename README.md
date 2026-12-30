@@ -1,8 +1,8 @@
 # pastemath
 
-Copy a formula from a web page, paste it into a text box, and it falls apart: the fraction, the root and the powers are gone. pastemath copies it as LaTeX and shows it as math again in the box.
+Copy a formula from a web page, paste it into a text box, and it falls apart: the powers and the root are gone, and often everything is there twice. pastemath copies it as LaTeX and shows it as math again in the box.
 
-![The same formula pasted into two message boxes. On the left it arrives as x=−b±b2−4ac2a, twice. On the right it is still a formula.](public/card.png)
+![The same sentence pasted into two message boxes. On the left, a²+b²=c² arrives as a2+b2=c2a2+b2=c2. On the right it is still a formula.](public/card.png)
 
 Two chats made to look like ChatGPT, 30 December 2026. The right one runs pastemath. ChatGPT itself doesn't use it.
 

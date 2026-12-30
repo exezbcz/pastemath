@@ -41,7 +41,7 @@ function Film({ github }: HeroProps) {
   return (
     <section id="top" className="mx-auto max-w-[1182px] px-4 sm:px-6">
       <Words github={github} />
-      <Clip name="film" label="The same formula is copied and pasted twice. In ChatGPT it turns into x=−b±b2−4ac2a, twice. With pastemath it stays a formula." className="mx-auto max-w-[980px] overflow-hidden rounded-[28px]" />
+      <Clip name="film" label="The same sentence with formulas is copied and pasted in two chats. In ChatGPT, a²+b²=c² turns into a2+b2=c2a2+b2=c2. With pastemath it stays a formula." className="mx-auto max-w-[980px] overflow-hidden rounded-[28px]" />
     </section>
   );
 }
