@@ -56,8 +56,8 @@ function Boxes({ github }: HeroProps) {
       <div className="paper rounded-[28px] px-3 pt-8 pb-6 ring-1 ring-black/6 sm:px-10 lg:px-20">
         <Formula name="bell" className="mx-auto mb-8 w-fit rounded-2xl bg-white px-6 py-1 text-[22px] ring-1 ring-black/8 sm:text-[28px]" />
         <div className="grid gap-x-6 gap-y-6 md:grid-cols-2">
-          <Today className="grid content-start justify-items-center gap-3"><Tag name="Today" note="pasted as junk" /><Shell><div className={boxed}><TodayBox name="bell" className="text-[22px] leading-[30px]" /></div></Shell></Today>
-          <div className="grid content-start justify-items-center gap-3"><Tag good name="pastemath" note="pasted as math" /><Shell><div className={boxed}><MathBox name="bell" className="text-[22px] leading-[30px]" /></div></Shell></div>
+          <Today className="grid content-start justify-items-center gap-3"><Tag name="Today" note="pasted as junk" /><Shell><div className={boxed}><TodayBox name="bell" className="[--text:22px]" /></div></Shell></Today>
+          <div className="grid content-start justify-items-center gap-3"><Tag good name="pastemath" note="pasted as math" /><Shell><div className={boxed}><MathBox name="bell" className="[--text:22px]" /></div></Shell></div>
         </div>
       </div>
     </section>
@@ -75,8 +75,8 @@ function Rows({ github }: HeroProps) {
           {(["roots", "bell", "sum"] satisfies Name[]).map((name) => (
             <div key={name} className="grid items-center gap-x-6 gap-y-3 py-5 md:grid-cols-3">
               <Formula name={name} className="w-fit text-[18px]" />
-              <Today className="text-[17px]"><TodayBox name={name} /></Today>
-              <MathBox name={name} className="text-[18px]" />
+              <Today><TodayBox name={name} className="[--text:17px]" /></Today>
+              <MathBox name={name} className="[--text:15px]" />
             </div>
           ))}
         </Panel>

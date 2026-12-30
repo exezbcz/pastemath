@@ -30,7 +30,7 @@ export function Tool({ paper = true }: { paper?: boolean }) {
 }
 
 const columns = (sides: { name: string; note: string; good?: boolean }[], round: number) => sides.map((side) => {
-  const chat = <div className="h-[372px] rounded-2xl shadow-[0_0_0_1px_rgb(0_0_0/0.08)]"><Chat key={round} good={side.good} empty={round > 0} /></div>;
+  const chat = <div className="rounded-2xl shadow-[0_0_0_1px_rgb(0_0_0/0.08)]"><Chat key={round} good={side.good} empty={round > 0} /></div>;
   return (
     <div key={side.name} className="grid min-w-0 content-start justify-items-center gap-3">
       <Tag {...side} />

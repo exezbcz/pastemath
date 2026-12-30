@@ -7,7 +7,7 @@ import { film, mix, Real, seg, Side } from "./stage";
  */
 const BY = 2.88;
 /** From the end of the line above to the end of the formula, as when an answer is copied. Then the browser takes KaTeX's hidden copy too, and everything is there twice: node launch/probe/gesture.mjs */
-const FROM = [213, 36] as const, TO = [252, 122] as const;
+const FROM = [222, 36] as const, TO = [252, 122] as const;
 const PASTE = 2.9, CLEAR = 6.2, END = 7;
 
 function Scene({ t }: { t: number }) {
