@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { MathBox, usePastemath } from "@/chat";
 import { CopyButton } from "@/components/copy-button";
 import { Panel, Shell } from "@/components/ui/surface";
-import { Chooser, Hero, useHero } from "@/hero";
+import { Hero } from "@/hero";
 import { asset, cn } from "@/lib/utils";
 import { CODE, REPO } from "@/setup";
 
@@ -27,14 +27,13 @@ const questions = [
 export function Page() {
   const github = useRef<HTMLAnchorElement>(null);
   const nav = useRef<HTMLAnchorElement>(null);
-  const hero = useHero();
   usePastemath();
   // One black GitHub button on screen at a time: the hero's, then the navbar's once the hero's has scrolled under it.
   useEffect(() => {
     const watch = new IntersectionObserver(([top]) => nav.current!.classList.toggle("button-dark", !top!.isIntersecting), { rootMargin: "-56px 0px 0px" });
     watch.observe(github.current!);
     return () => watch.disconnect();
-  }, [hero.shown]);
+  }, []);
 
   return (
     <>
@@ -50,7 +49,7 @@ export function Page() {
       </header>
 
       <main>
-        <Hero shown={hero.shown} github={github} />
+        <Hero github={github} />
 
         <div className={wide}>
           {/* If big sites have the problem: three real pictures of it, each tried today. */}
@@ -117,7 +116,6 @@ export function Page() {
           <p>Made by <a className="link" href="https://ondrejpulc.com">Ondřej Pulc</a> while building <a className="link" href="https://widemind.app">WideMind</a>.</p>
         </div>
       </footer>
-      <Chooser pick={hero.pick} choose={hero.choose} />
     </>
   );
 }
