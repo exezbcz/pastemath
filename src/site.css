@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/GeistSans.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/*
+ * TUFFUI tokens (https://tuffui.com, MIT, see LICENSE-TUFFUI.txt), light only, with the calmer greys of the textglide page.
+ * Layers separate by background: a Shell holds white Panels, a Panel holds Insets.
+ * --surface is also the background of the recorded clips, so they sit in a Shell without an edge.
+ */
+:root {
+  --background: #fafafa;
+  --foreground: #242424;
+  --muted-foreground: #6e6e73;
+  --surface: #f3f3f5;
+  --surface-inset: #ffffff;
+  --surface-raised: oklch(0.912 0.003 286);
+  --border: rgb(0 0 0 / 0.07);
+  --border-strong: rgb(0 0 0 / 0.14);
+  /* The one colour that changes per project. Everything else stays. */
+  --brand: #0060ff;
+  --brand-foreground: #ffffff;
+  --positive: #1f9d57;
+  --negative: #d70015;
+  --warning: #c93400;
+  --button: linear-gradient(0deg, #fff 0%, #e6e6e6 100%);
+  --button-hover: linear-gradient(0deg, #fff 0%, #eeeeee 100%);
+  --button-foreground: #111111;
+  --button-edge: rgb(0 0 0 / 0.1);
+  --button-shadow: 0 0 #0000;
+  --button-secondary: linear-gradient(180deg, #e2e2e2 0%, #ececec 100%);
+  --button-secondary-hover: linear-gradient(180deg, #dadada 0%, #e4e4e4 100%);
+  color-scheme: light;
+}
+
+@theme inline {
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-surface: var(--surface);
+  --color-surface-inset: var(--surface-inset);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+}
+
+@utility prose-quiet {
+  max-width: 34rem;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+  & + & { margin-top: 0.75rem; }
+}
+
+/* The three buttons of every project page, so they look like one family. */
+@utility button {
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 99px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  background-image: var(--button);
+  box-shadow: 0 0 0 1px var(--button-edge);
+  transition: scale 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+  &:hover { background-image: var(--button-hover); }
+  &:active { scale: 0.97; }
+}
+@utility button-dark {
+  --button: linear-gradient(0deg, #1c1c1c 0%, #3a3a3a 100%);
+  --button-hover: linear-gradient(0deg, #2a2a2a 0%, #484848 100%);
+  --button-edge: #1c1c1c;
+  color: #fff;
+}
+@utility button-dashed {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 99px;
+  border: 1px dashed rgb(0 0 0 / 0.2);
+  padding: 0 15px;
+  color: var(--muted-foreground);
+  transition: background 0.15s, color 0.15s, scale 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+  &:hover { background-color: rgb(0 0 0 / 0.03); color: var(--foreground); }
+  &:active { scale: 0.97; }
+}
+@utility button-quiet {
+  display: inline-flex;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 99px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+  transition: background 0.15s, color 0.15s;
+  &:hover { background: rgb(0 0 0 / 0.05); color: var(--foreground); }
+}
+
+@layer base {
+  * { border-color: var(--border); scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / 0.18) transparent; }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-weight: 500; text-wrap: balance; }
+  h2 { font-size: 26px; line-height: 1.2; letter-spacing: -0.025em; }
+  h3 { font-size: 16px; line-height: 1.4; letter-spacing: -0.01em; }
+  button { cursor: pointer; }
+  a.link { color: var(--foreground); text-decoration: underline; text-decoration-color: rgb(0 0 0 / 0.25); text-underline-offset: 3px; }
+  a.link:hover { text-decoration-color: currentColor; }
+  ::selection { background: color-mix(in oklab, var(--brand) 25%, transparent); }
+  :focus-visible { outline: 2px solid color-mix(in oklab, var(--brand) 60%, transparent); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

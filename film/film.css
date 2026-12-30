@@ -1,0 +1,17 @@
+/* Same look as the approved films (reference/opening.jpg in the skill): the subject fills the frame, one soft shadow, white pills. */
+html, body { margin: 0; overflow: hidden; background: #f3f3f5; }
+/* Every frame is set by hand, so nothing may move on its own. */
+*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }
+.stage { position: relative; display: flex; overflow: hidden; background: #f3f3f5; color: #18181a; }
+.stage.stacked { flex-direction: column; }
+.side { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.pill { position: absolute; z-index: 2; top: 40px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 16px; height: 104px; padding: 0 40px 0 32px; border-radius: 99px; background: #fff; font: 500 54px/1 var(--font-sans); letter-spacing: -0.4px; white-space: nowrap; box-shadow: 0 0 0 2px rgb(20 22 30 / 0.09), 0 6px 24px rgb(20 22 30 / 0.07); }
+.pill svg { width: 46px; height: 46px; }
+.pill i { font-style: normal; color: #7b7b82; }
+.film-sheet { position: absolute; inset: 178px 22px 114px; transform-origin: 50% 40%; border-radius: 28px; background: #fff; overflow: hidden; box-shadow: 0 0 0 2px rgb(20 22 30 / 0.1), 0 14px 44px rgb(20 22 30 / 0.1); }
+/* Lies exactly over the sheet and carries the cursor, so nothing cuts it off. */
+.film-sheet.over { z-index: 3; background: none; box-shadow: none; overflow: visible; }
+.stacked .pill { top: 26px; }
+.stacked .film-sheet { inset: 150px 22px 22px; }
+.cursor { position: absolute; left: 0; top: 0; width: 64px; height: 64px; }
+.cursor.beam { width: 82px; height: 82px; }
