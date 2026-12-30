@@ -27,10 +27,12 @@ export declare class Field {
     /** Whether the textarea grows with its text. One with a fixed height scrolls instead, and so does the layer. */
     private grows;
     private last;
+    private readonly gaps;
     private left;
     constructor(area: HTMLTextAreaElement, draw: Draw, learn: (data: DataTransfer) => void, closed: () => void);
     /** Puts text where the selection is, as a paste does. */
     insert(text: string): void;
+    private erase;
     close(): void;
     /** Shows a new text, tells the page about it and remembers it for an undo. */
     private apply;
@@ -43,14 +45,21 @@ export declare class Field {
     private show;
     /** The text of one child of the layer. The line break at the end is not part of it. */
     private textOf;
+    private get formulas();
     private read;
     /** How many characters of the text come before a point in the layer. */
     private offset;
     private state;
     private point;
+    /** Like in a textarea, this doesn't take the focus. The caret is there when the focus comes. */
     private select;
+    private get focused();
+    private focus;
+    /** How long the formula or the line break right beside a place in the text is. Zero when there is a letter. */
+    private beside;
     /** Someone typed, and the browser has already put it into the layer. */
     private typed;
+    /** What browsers do in different ways, or wrong beside a formula, is done here. The rest is theirs, so that spelling and other keyboards work. */
     private beforeInput;
     private step;
     private paste;

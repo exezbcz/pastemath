@@ -4,7 +4,8 @@ export const FORMULA = ".katex-display, .katex, mjx-container, math";
 /** LaTeX between dollars or backslash brackets, as Markdown and AI answers write it. A price like $5 is not one. */
 const LATEX = /\$\$([^]+?)\$\$|\\\[([^]+?)\\\]|\\\(([^]+?)\\\)|(?<![\\$])\$(?![\s$])((?:\\[^]|[^\\$\n])*?[^\s\\$]|(?:\\[^]|[^\\$\n])*?\\[^\s])\$(?![\d$])/gu;
 
-export type Latex = { source: string; tex: string; display: boolean };
+/** `sure` is false for what may be code instead, like the first half of $HOME:$PATH. */
+export type Latex = { source: string; tex: string; display: boolean; sure: boolean };
 
 /** A text, cut into plain text and LaTeX. Joined together again, the parts are the text. */
 export function split(text: string): (string | Latex)[] {
@@ -13,8 +14,9 @@ export function split(text: string): (string | Latex)[] {
   for (const found of text.matchAll(LATEX)) {
     if (found.index > from) parts.push(text.slice(from, found.index));
     const tex = (found[1] ?? found[2] ?? found[3] ?? found[4])!.trim();
-    parts.push({ source: found[0], tex, display: (found[1] ?? found[2]) !== undefined });
     from = found.index + found[0].length;
+    const sure = found[4] === undefined || !/^(?!(?:th|st|nd|rd|s)\b)[\p{L}_{]/u.test(text.slice(from, from + 4));
+    parts.push({ source: found[0], tex, display: (found[1] ?? found[2]) !== undefined, sure });
   }
   if (from < text.length) parts.push(text.slice(from));
   return parts;

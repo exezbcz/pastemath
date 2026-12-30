@@ -25,7 +25,9 @@ export function pastemath({ render }: Options = {}): () => void {
 
   const draw: Draw = (latex) => {
     let made = drawn.get(key(latex));
-    if (!made && render) {
+    // The same formula in the page has the page's own look
+    const twin = made ?? [...document.querySelectorAll(FORMULA)].find((f) => texOf(f) === latex.tex && isDisplay(f) === latex.display && !f.closest("[data-pastemath]"));
+    if (!made && render && (twin || latex.sure)) {
       const box = document.createElement("span");
       try {
         render(latex.tex, box, latex.display);
@@ -34,8 +36,6 @@ export function pastemath({ render }: Options = {}): () => void {
         // Not a formula after all
       }
     }
-    // The same formula in the page has the page's own look
-    const twin = made ?? [...document.querySelectorAll(FORMULA)].find((f) => texOf(f) === latex.tex && isDisplay(f) === latex.display && !f.closest("[data-pastemath]"));
     made ??= twin?.querySelector(".katex") ?? twin;
     if (made) drawn.set(key(latex), made);
     return (made?.cloneNode(true) as Element | undefined) ?? null;

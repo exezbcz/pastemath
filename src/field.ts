@@ -7,6 +7,9 @@ const SHARED = "font-family font-size font-style font-weight font-stretch font-v
 
 type State = { value: string; from: number; to: number };
 
+/** Takes no room and is not part of the text. Beside a formula, a caret needs some text to be in. */
+const GAP = "\u200B";
+
 /**
  * Shows the formulas in a textarea. A textarea can only hold text, so a layer that can be typed into lies
  * over it, with the same text and the formulas drawn. The textarea stays where it is and always holds the
@@ -30,6 +33,7 @@ export class Field {
   /** Whether the textarea grows with its text. One with a fixed height scrolls instead, and so does the layer. */
   private grows: boolean;
   private last: string;
+  private readonly gaps = new WeakSet<Node>();
   private left = "";
 
   constructor(private readonly area: HTMLTextAreaElement, private readonly draw: Draw, private readonly learn: (data: DataTransfer) => void, private readonly closed: () => void) {
@@ -85,7 +89,8 @@ export class Field {
     area.tabIndex = -1;
 
     const { signal } = this.abort;
-    layer.addEventListener("input", () => this.typed(), { signal });
+    layer.addEventListener("input", (e) => this.typed((e as InputEvent).isComposing), { signal });
+    layer.addEventListener("compositionend", () => this.typed(false), { signal });
     layer.addEventListener("beforeinput", (e) => this.beforeInput(e), { signal });
     layer.addEventListener("paste", (e) => this.paste(e), { signal });
     layer.addEventListener("copy", (e) => this.copy(e), { signal });
@@ -99,19 +104,26 @@ export class Field {
     for (const box of [area, area.parentElement!, area.offsetParent]) if (box) this.resized.observe(box);
     this.changed = new view.MutationObserver(() => (layer.contentEditable = area.disabled || area.readOnly ? "false" : "plaintext-only"));
     this.changed.observe(area, { attributes: true, attributeFilter: ["disabled", "readonly"] });
+    this.show(this.history[0]!);
+    if (area.ownerDocument.activeElement === area) this.focus();
   }
 
   /** Puts text where the selection is, as a paste does. */
   insert(text: string): void {
     const { value, from, to } = this.state();
-    this.apply({ value: value.slice(0, from) + text + value.slice(to), from: from + text.length, to: from + text.length }, true);
+    this.apply({ value: value.slice(0, from) + text + value.slice(to), from: from + text.length, to: from + text.length });
+  }
+
+  private erase(from: number, to: number, typing = false): void {
+    const { value } = this.state();
+    this.apply({ value: value.slice(0, from) + value.slice(to), from, to: from }, typing);
   }
 
   close(): void {
     if (!this.open) return;
     this.open = false;
     const { area, layer } = this;
-    const active = layer.contains(area.ownerDocument.activeElement);
+    const active = this.focused;
     const { from, to } = active ? this.state() : this.history[this.at]!;
     if (this.own) Object.defineProperty(area, "value", this.own);
     else delete (area as Partial<HTMLTextAreaElement>).value;
@@ -132,13 +144,13 @@ export class Field {
   }
 
   /** Shows a new text, tells the page about it and remembers it for an undo. */
-  private apply(state: State, remember: boolean): void {
+  private apply(state: State, typing = false): void {
+    this.remember(state, typing);
     this.show(state);
-    if (remember) this.remember(state);
     this.tell(state.value);
   }
 
-  private remember(state: State, typing = false): void {
+  private remember(state: State, typing: boolean): void {
     // Letters typed one after the other are taken back together, and so are deleted ones
     const [last, now] = [this.last.length, state.value.length];
     const together = typing && Math.sign(now - last) === this.edited.by && Date.now() - this.edited.when < 800;
@@ -166,11 +178,11 @@ export class Field {
   private follow(): void {
     const { value } = this.area;
     if (this.writing || !this.open || value === this.last) return;
-    this.last = value;
     const { from, to } = this.state();
     const state = { value, from: Math.min(from, value.length), to: Math.min(to, value.length) };
+    this.remember(state, false);
+    this.last = value;
     this.show(state);
-    this.remember(state);
     if (this.layer.querySelector("[data-pastemath]")) this.size();
     else this.close();
   }
@@ -178,9 +190,11 @@ export class Field {
   /** Draws the text with its formulas. */
   private show({ value, from, to }: State): void {
     const doc = this.area.ownerDocument;
-    const nodes = split(value).map((part): Node => {
+    // Lines end with an element. After a line break that is text, browsers put the next letter before it
+    const lines = (text: string): Node[] => text.split("\n").flatMap((line, i) => [...(i ? [doc.createElement("br")] : []), ...(line ? [doc.createTextNode(line)] : [])]);
+    const nodes = split(value).flatMap((part): Node | Node[] => {
       const math = typeof part === "string" ? null : this.draw(part);
-      if (!math || typeof part === "string") return doc.createTextNode(typeof part === "string" ? part : part.source);
+      if (!math || typeof part === "string") return lines(typeof part === "string" ? part : part.source);
       const box = doc.createElement("span");
       box.dataset.pastemath = part.source;
       box.contentEditable = "false";
@@ -191,6 +205,12 @@ export class Field {
     // The last line needs something in it to be a line
     this.layer.replaceChildren(...nodes, doc.createElement("br"));
     this.layer.normalize();
+    for (const formula of this.formulas) for (const side of ["before", "after"] as const) {
+      if ((side === "before" ? formula.previousSibling : formula.nextSibling) instanceof Text) continue;
+      const gap = doc.createTextNode(GAP);
+      this.gaps.add(gap);
+      formula[side](gap);
+    }
     this.select(from, to);
   }
 
@@ -198,7 +218,11 @@ export class Field {
   private textOf(node: Node): string {
     if (node instanceof HTMLElement && node.dataset.pastemath) return node.dataset.pastemath;
     if (node.nodeName === "BR") return node === this.layer.lastChild ? "" : "\n";
-    return node.textContent!;
+    return this.gaps.has(node) ? node.textContent!.replace(GAP, "") : node.textContent!;
+  }
+
+  private get formulas(): Element[] {
+    return [...this.layer.querySelectorAll(":scope > [data-pastemath]")];
   }
 
   private read(): string {
@@ -215,13 +239,15 @@ export class Field {
       child = child.parentNode;
     }
     const start = this.offset(layer, [...layer.childNodes].indexOf(child as ChildNode));
-    return start + (child === node && node instanceof Text ? offset : this.textOf(child).length);
+    if (child !== node || !(node instanceof Text)) return start + this.textOf(child).length;
+    const before = node.data.slice(0, offset);
+    return start + (this.gaps.has(node) ? before.replace(GAP, "") : before).length;
   }
 
   private state(): State {
     const now = this.area.ownerDocument.getSelection();
-    const value = this.layer.lastChild ? this.read() : this.last;
-    if (!now?.rangeCount || !this.layer.contains(now.anchorNode) || !this.layer.contains(now.focusNode)) return { ...this.history[this.at]!, value };
+    const value = this.read();
+    if (!this.focused || !now?.rangeCount || !this.layer.contains(now.anchorNode) || !this.layer.contains(now.focusNode)) return { ...this.history[this.at]!, value };
     const range = now.getRangeAt(0);
     return { value, from: this.offset(range.startContainer, range.startOffset), to: this.offset(range.endContainer, range.endOffset) };
   }
@@ -230,39 +256,68 @@ export class Field {
     const children = [...this.layer.childNodes];
     for (const [i, child] of children.entries()) {
       const { length } = this.textOf(child);
-      if (child instanceof Text && offset <= length) return [child, offset];
+      if (child instanceof Text && offset <= length) return [child, offset + child.data.length - length];
       if (offset <= 0) return [this.layer, i];
       offset -= length;
     }
     return [this.layer, children.length - 1];
   }
 
+  /** Like in a textarea, this doesn't take the focus. The caret is there when the focus comes. */
   private select(from: number, to: number): void {
+    Object.assign(this.history[this.at]!, { from, to });
+    if (this.focused) this.area.ownerDocument.getSelection()!.setBaseAndExtent(...this.point(from), ...this.point(to));
+  }
+
+  private get focused(): boolean {
+    return this.layer.contains(this.area.ownerDocument.activeElement);
+  }
+
+  private focus(): void {
+    const { from, to } = this.history[this.at]!;
     this.layer.focus({ preventScroll: true });
-    this.area.ownerDocument.getSelection()!.setBaseAndExtent(...this.point(from), ...this.point(to));
+    this.select(from, to);
+  }
+
+  /** How long the formula or the line break right beside a place in the text is. Zero when there is a letter. */
+  private beside(offset: number, side: -1 | 1): number {
+    let start = 0;
+    for (const child of this.layer.childNodes) {
+      const { length } = this.textOf(child);
+      if (length && !(child instanceof Text) && (side < 0 ? start + length : start) === offset) return length;
+      start += length;
+    }
+    return 0;
   }
 
   /** Someone typed, and the browser has already put it into the layer. */
-  private typed(): void {
-    const { area } = this;
+  private typed(composing: boolean): void {
+    const { area, layer } = this;
     const state = this.state();
-    if (state.value === this.last) return;
-    if (area.maxLength >= 0 && state.value.length > area.maxLength && state.value.length > this.last.length) return this.show(this.history[this.at]!);
-    const tidy = this.layer.lastChild?.nodeName === "BR" && [...this.layer.children].every((el) => (el as HTMLElement).dataset.pastemath || el === this.layer.lastChild);
-    if (!tidy) this.show(state);
-    this.remember(state, true);
-    this.tell(state.value);
+    const over = area.maxLength >= 0 && state.value.length > area.maxLength && state.value.length > this.last.length;
+    if (over) return composing ? undefined : this.show(this.history[this.at]!);
+    const news = state.value !== this.last;
+    if (news) this.remember(state, true);
+    // Browsers leave things behind, or take the text beside a formula away. Letters that are still being put together stay as they are
+    const tidy = layer.lastChild?.nodeName === "BR" && [...layer.children].every((el) => el.nodeName === "BR" || (el as HTMLElement).dataset.pastemath) && this.formulas.every((f) => f.previousSibling instanceof Text && f.nextSibling instanceof Text);
+    if (!tidy && !composing) this.show(state);
+    if (news) this.tell(state.value);
   }
 
+  /** What browsers do in different ways, or wrong beside a formula, is done here. The rest is theirs, so that spelling and other keyboards work. */
   private beforeInput(event: InputEvent): void {
-    // Browsers end a line in different ways, some of them with new elements
-    if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
-      event.preventDefault();
+    const { inputType: type } = event;
+    const { from, to } = this.state();
+    const side = type === "deleteContentBackward" ? -1 : type === "deleteContentForward" ? 1 : 0;
+    const beside = side && from === to ? this.beside(from, side) : 0;
+    if (event.isComposing) return;
+    if (type === "insertParagraph" || type === "insertLineBreak") {
       if (this.area.maxLength < 0 || this.last.length < this.area.maxLength) this.insert("\n");
-    } else if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
-      event.preventDefault();
-      this.step(event.inputType === "historyUndo" ? -1 : 1);
-    }
+    } else if (type === "historyUndo" || type === "historyRedo") this.step(type === "historyUndo" ? -1 : 1);
+    else if (side && from !== to) this.erase(from, to);
+    else if (beside) this.erase(Math.min(from, from + side * beside), Math.max(from, from + side * beside), true);
+    else return;
+    event.preventDefault();
   }
 
   private step(by: number): void {
@@ -270,7 +325,8 @@ export class Field {
     if (!state) return;
     this.at += by;
     this.edited.when = 0;
-    this.apply(state, false);
+    this.show(state);
+    this.tell(state.value);
   }
 
   private paste(event: ClipboardEvent): void {
@@ -292,7 +348,7 @@ export class Field {
     if (!event.clipboardData || from === to) return;
     event.preventDefault();
     event.clipboardData.setData("text/plain", value.slice(from, to));
-    if (event.type === "cut") this.apply({ value: value.slice(0, from) + value.slice(to), from, to: from }, true);
+    if (event.type === "cut") this.erase(from, to);
   }
 
   /** The page listens for keys on the textarea, for example for Enter to send. It hears them there and can keep them. */
@@ -306,11 +362,21 @@ export class Field {
     Object.defineProperties(copy, { defaultPrevented: { get: () => kept }, preventDefault: { value: () => void (kept = true) } });
     this.area.dispatchEvent(copy);
     if (kept) return event.preventDefault();
-    if (event.type !== "keydown" || !this.open || !(event.metaKey || event.ctrlKey) || event.altKey) return;
-    const letter = event.key.toLowerCase();
-    if (letter !== "z" && !(letter === "y" && event.ctrlKey)) return;
-    event.preventDefault();
-    this.step(letter === "z" && !event.shiftKey ? -1 : 1);
+    if (event.type !== "keydown" || !this.open || event.altKey || event.isComposing) return;
+    const name = event.key.toLowerCase();
+    if (event.metaKey || event.ctrlKey) {
+      if (name !== "z" && !(name === "y" && event.ctrlKey)) return;
+      event.preventDefault();
+      this.step(name === "z" && !event.shiftKey ? -1 : 1);
+    } else if ((name === "arrowleft" || name === "arrowright") && !event.shiftKey) {
+      // One press for a formula, and none for the gap beside it
+      const { from, to } = this.state();
+      const side = (name === "arrowright") === (this.layer.style.direction !== "rtl") ? 1 : -1;
+      const beside = from === to ? this.beside(from, side) : 0;
+      if (!beside) return;
+      event.preventDefault();
+      this.select(from + side * beside, from + side * beside);
+    }
   }
 
   /** For the page, the focus never leaves the textarea while it is in the layer. */
@@ -322,7 +388,7 @@ export class Field {
     const [here, away] = [type === "focus", type === "blur"];
     if (target === area) {
       // Something in the page put the focus on the textarea
-      if (here && this.open) this.select(this.history[this.at]!.from, this.history[this.at]!.to);
+      if (here && this.open) this.focus();
       return;
     }
     if (here) {

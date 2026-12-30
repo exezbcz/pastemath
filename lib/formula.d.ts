@@ -1,9 +1,11 @@
 /** A formula on a web page: KaTeX, MathJax, or MathML that the browser draws itself. */
 export declare const FORMULA = ".katex-display, .katex, mjx-container, math";
+/** `sure` is false for what may be code instead, like the first half of $HOME:$PATH. */
 export type Latex = {
     source: string;
     tex: string;
     display: boolean;
+    sure: boolean;
 };
 /** A text, cut into plain text and LaTeX. Joined together again, the parts are the text. */
 export declare function split(text: string): (string | Latex)[];

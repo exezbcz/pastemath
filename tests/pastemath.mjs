@@ -1,32 +1,214 @@
 // npm test   Does the same thing to a page without pastemath and with it, in every browser Playwright has on this Mac.
 import * as playwright from "playwright";
 import { readFileSync } from "node:fs";
+import { MATRIX, PAGE, QUADRATIC } from "./page.mjs";
 
-const PAGE = `<!doctype html><meta name="viewport" content="width=device-width"><p>REPLACE: the page that has the problem</p>`;
+const LINE = "The roots of $ax^2+bx+c=0$ for any real $x$ are:";
+const ANSWER = `${LINE}\n\n$$${QUADRATIC}$$`;
+
+/** Selects from the start of one element to the end of another, and presses the keys to copy. */
+const copy = async (tab, from, to = from) => {
+  await tab.evaluate(([from, to]) => {
+    document.activeElement?.blur();
+    const range = document.createRange();
+    range.setStartBefore(document.querySelector(from));
+    range.setEndAfter(document.querySelector(to));
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  }, [from, to]);
+  await tab.keyboard.press("Meta+c");
+};
+const paste = async (tab, into) => {
+  await tab.click(into);
+  await tab.keyboard.press("Meta+v");
+};
+const press = async (tab, ...keys) => { for (const key of keys) await tab.keyboard.press(key); };
+const value = (tab, field) => tab.evaluate((field) => document.querySelector(field).value ?? document.querySelector(field).innerText, field);
+/** How many formulas can be seen in the fields. */
+const drawn = (tab) => tab.evaluate(() => [...document.querySelectorAll("[data-pastemath=field] [data-pastemath]")].filter((f) => f.getBoundingClientRect().height > 8 && f.querySelector(".katex-html, math")).length);
+/** Pastes made-up clipboard data, for what no hand can put there. */
+const drop = (tab, field, data) => tab.evaluate(([field, data]) => {
+  const clipboardData = new DataTransfer();
+  for (const [type, text] of Object.entries(data)) clipboardData.setData(type, text);
+  document.querySelector(field).focus();
+  document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+}, [field, data]);
 
 /** Each case does what a hand would do and returns what came out. `fixed` is what it has to be with pastemath. */
 const cases = {
-  "REPLACE: what the hand does": { run: (tab) => tab.locator("p").innerText(), fixed: "REPLACE: the page that has the problem" },
+  "copy an answer, paste it into the chat box": {
+    run: async (tab) => { await copy(tab, "#line", ".katex-display"); await paste(tab, "#chat"); return [await value(tab, "#chat"), await drawn(tab)]; },
+    fixed: [ANSWER, 3],
+  },
+  "the page gets the LaTeX, Enter sends it, and the box is empty and ready again": {
+    run: async (tab) => {
+      await tab.click("#chat"); await tab.keyboard.type("Why? "); await copy(tab, "#line"); await tab.click("#chat"); await press(tab, "End", "Meta+v"); await tab.keyboard.type(" Explain.");
+      const state = await tab.locator("#state").innerText();
+      await press(tab, "Enter"); await tab.keyboard.type("Next");
+      return [state, JSON.parse(await tab.locator("#sent").innerText()), await value(tab, "#chat"), await tab.locator("[data-pastemath=field]").count()];
+    },
+    fixed: [`Why? ${LINE} Explain.`, [`Why? ${LINE} Explain.`], "Next", 0],
+  },
+  "one Backspace takes a whole formula, undo brings it back, redo takes it again": {
+    run: async (tab) => {
+      const seen = [];
+      const look = async () => seen.push([(await value(tab, "#chat")).slice(-9), await drawn(tab)]);
+      await copy(tab, "#line", ".katex-display"); await paste(tab, "#chat"); await press(tab, "Backspace"); await look(); await press(tab, "Meta+z"); await look(); await press(tab, "Meta+Shift+z"); await look();
+      return seen;
+    },
+    fixed: [["x$ are:\n\n", 2], ["c}}{2a}$$", 3], ["x$ are:\n\n", 2]],
+  },
+  "type in the middle, with new lines": {
+    run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, ...Array(6).fill("ArrowLeft"), "Backspace", "Shift+Enter", "a", "Shift+Enter", "Shift+Enter", "b", "ArrowRight", "c"); return [await value(tab, "#chat"), await drawn(tab)]; },
+    fixed: [LINE.replace(" $x$ are:", "\na\n\nb$x$c are:"), 2],
+  },
+  "a price beside a formula stays a price": {
+    run: async (tab) => { await copy(tab, ".katex-display", "#after"); await paste(tab, "#plain"); return [await value(tab, "#plain"), await drawn(tab)]; },
+    fixed: [`$$${QUADRATIC}$$\n\nIt costs $5 to try.`, 1],
+  },
+  "dollars that would read as a formula get a backslash": {
+    run: async (tab) => { await tab.evaluate(() => (document.querySelector("#after").textContent = "Pay 5$ or 6$, or $x$.")); await copy(tab, ".katex-display", "#after"); await paste(tab, "#plain"); return [(await value(tab, "#plain")).split("\n").pop(), await drawn(tab)]; },
+    fixed: ["Pay 5\\$ or 6\\$, or \\$x\\$.", 1],
+  },
+  "code stays code, a matrix keeps its backslashes": {
+    run: async (tab) => { await copy(tab, "pre", "#matrix"); await paste(tab, "#plain"); return [await value(tab, "#plain"), await drawn(tab)]; },
+    fixed: [`let $a = 1;\n\n$${MATRIX}$`, 1],
+  },
+  "half a formula copies whole": {
+    run: async (tab) => {
+      await tab.evaluate(() => { const at = document.querySelectorAll(".katex-display .mord.mathnormal"); getSelection().setBaseAndExtent(at[1].firstChild, 0, document.querySelector("#after").firstChild, 8); });
+      await press(tab, "Meta+c"); await paste(tab, "#plain"); return value(tab, "#plain");
+    },
+    fixed: `$$${QUADRATIC}$$\n\nIt costs`,
+  },
+  "words without a formula are left to the browser": {
+    run: async (tab) => { await copy(tab, "#words"); await paste(tab, "#plain"); await tab.keyboard.type("!"); return [(await value(tab, "#plain")).trim(), await tab.locator("[data-pastemath=field]").count()]; },
+    fixed: ["Only words.!", 0], same: true,
+  },
+  "an editor gets the LaTeX as text": {
+    run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#rich"); return (await value(tab, "#rich")).trim().replaceAll("\xa0", " "); },
+    fixed: LINE,
+  },
+  "copy and cut inside of the box, and paste into another one": {
+    run: async (tab) => {
+      await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Meta+a", "Meta+x"); const left = await value(tab, "#chat"); await paste(tab, "#plain"); await press(tab, "Meta+a", "Meta+c", "ArrowRight", "Meta+v");
+      return [left, await value(tab, "#plain"), await drawn(tab)];
+    },
+    fixed: ["", LINE + LINE, 4],
+  },
+  "a full box: what is too long stays with the browser": {
+    run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#short"); return [(await value(tab, "#short")).length <= 20, await tab.locator("[data-pastemath=field]").count()]; },
+    fixed: [true, 0], same: true,
+  },
+  "a box with a fixed height keeps it, a growing one grows and shrinks back": {
+    run: async (tab) => {
+      const high = (field) => tab.evaluate((field) => document.querySelector(field).offsetHeight, field);
+      const before = [await high("#fixed"), await high("#chat")];
+      await copy(tab, "#line", ".katex-display"); await paste(tab, "#fixed"); await paste(tab, "#chat");
+      const during = [await high("#fixed"), await high("#chat")];
+      await press(tab, "Meta+a", "Backspace"); const after = await high("#chat");
+      return [during[0] === before[0], during[1] > before[1] + 30, after === before[1]];
+    },
+    fixed: [true, true, true],
+  },
+  "the page changes the text while the focus is elsewhere": {
+    run: async (tab) => {
+      await copy(tab, "#line"); await paste(tab, "#chat"); await tab.focus("#send");
+      await tab.evaluate(() => setDraft("Only $x$ left")); await tab.waitForTimeout(100); const at = await tab.evaluate(() => document.activeElement.id); const some = [await value(tab, "#chat"), await drawn(tab)];
+      await tab.evaluate(() => setDraft("")); await tab.waitForTimeout(100); return [at, ...some, await tab.evaluate(() => document.activeElement.id), await value(tab, "#chat"), await tab.locator("[data-pastemath=field]").count()];
+    },
+    fixed: ["send", "Only $x$ left", 1, "send", "", 0],
+  },
+  "a page without React empties the box while the focus is elsewhere": {
+    run: async (tab) => {
+      await copy(tab, "#line"); await paste(tab, "#plain"); await tab.focus("#send");
+      return tab.evaluate(() => { const box = document.querySelector("#plain"), at = []; for (const text of ["Only $x$ left", ""]) { box.value = text; at.push(document.activeElement.id); } box.focus(); return [...at, box.value]; });
+    },
+    fixed: ["send", "send", ""], same: true,
+  },
+  "the page sees one focus, one blur and one change": {
+    run: async (tab) => {
+      await tab.evaluate(() => { window.seen = []; for (const type of ["focusin", "focusout", "change"]) document.addEventListener(type, (e) => e.target.id === "plain" && seen.push(type)); });
+      await copy(tab, "#line"); await paste(tab, "#plain"); await tab.keyboard.type("a"); await tab.focus("#send"); return tab.evaluate(() => seen);
+    },
+    fixed: ["focusin", "change", "focusout"], same: true,
+  },
+  "the page reads and moves the caret": {
+    run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#plain"); return tab.evaluate(() => { const box = document.querySelector("#plain"); const end = box.selectionStart; box.setSelectionRange(4, 9); return [end, box.selectionStart, box.selectionEnd]; }); },
+    fixed: [LINE.length, 4, 9],
+  },
+  "Tab goes on to the next field, and back": {
+    run: async (tab) => {
+      const at = () => tab.evaluate(() => document.activeElement.id || document.activeElement.previousElementSibling?.id);
+      await copy(tab, "#line"); await paste(tab, "#fixed"); await press(tab, "Tab"); const next = await at(); await press(tab, "Shift+Tab"); return [next, await at()];
+    },
+    fixed: ["short", "fixed"], same: true,
+  },
+  "nothing from the clipboard gets into the page but math": {
+    run: async (tab) => {
+      const bad = `<math onclick="bad=1"><semantics><mrow><mi onmouseover="bad=1" style="position:fixed">y</mi><a href="javascript:bad=1"><mi>z</mi></a><mtext><img src=x onerror="bad=1"></mtext></mrow></semantics></math>`;
+      await drop(tab, "#plain", { "text/plain": "$y$", "text/html": `<span data-pastemath='${bad.replaceAll("'", "&#39;")}'>$y$</span><img src=x onerror="bad=1">` }); await tab.waitForTimeout(100);
+      return tab.evaluate(() => [window.bad ?? 0, document.querySelector("[data-pastemath=field] math")?.outerHTML.replace(/ xmlns="[^"]*"/, "") ?? null]);
+    },
+    fixed: [0, "<math><mrow><mi>y</mi><mtext></mtext></mrow></math>"],
+  },
+  "LaTeX that nothing can draw stays text, and so do dollars": {
+    run: async (tab) => { for (const text of ["$\\nothing{$ and $5, $10", "$$ $$ $", "\\(", "$" + "x".repeat(50_000)]) await drop(tab, "#plain", { "text/plain": text }); return tab.locator("[data-pastemath=field]").count(); },
+    fixed: 0, same: true,
+  },
+  "LaTeX from elsewhere, with `render`": {
+    options: `{ render: (tex, element) => { if (tex.includes("oops")) throw new Error("no"); element.innerHTML = "<span class=katex-html>" + tex.length + "</span>"; } }`,
+    run: async (tab) => {
+      await drop(tab, "#plain", { "text/plain": "the $n$th \\(a+b\\) and \\[c\\]" }); const math = await drawn(tab);
+      await drop(tab, "#fixed", { "text/plain": "echo $HOME:$PATH costs $5 or $6, $oops$" }); return [math, await drawn(tab)];
+    },
+    fixed: [3, 3],
+  },
+  "turned off, the box is as it was, with the LaTeX in it": {
+    run: async (tab) => {
+      const look = () => tab.evaluate(() => document.querySelector("#plain").outerHTML); const before = await look();
+      await copy(tab, "#line"); await paste(tab, "#plain"); await tab.evaluate(() => window.off?.()); const after = await look(); await tab.keyboard.type("!");
+      return [before === after, await value(tab, "#plain"), await tab.locator("[data-pastemath]").count()];
+    },
+    fixed: [true, `${LINE}!`, 0],
+  },
+  "four hundred formulas": {
+    run: async (tab) => {
+      await tab.evaluate(() => { const line = document.querySelector("#line"); for (let i = 0; i < 199; i++) line.after(line.cloneNode(true)); });
+      await copy(tab, "#line", ".katex-display"); await paste(tab, "#plain"); const start = Date.now(); await tab.keyboard.type("a"); const [all, ms] = [await drawn(tab), Date.now() - start];
+      return [all, ms < 1500];
+    },
+    fixed: [401, true],
+  },
 };
 
 const lib = readFileSync(new URL("../lib/pastemath.js", import.meta.url), "utf8");
-const start = `<script type="module">import { pastemath } from "/lib.js"; window.off = pastemath();</script>`;
-for (const name of ["chromium", "webkit", "firefox"]) {
+const start = (options) => `<script type="module">import { pastemath } from "/lib.js"; window.off = pastemath(${options});</script>`;
+const only = process.argv[2] ?? "";
+
+const test = async (name) => {
   const browser = await playwright[name].launch().catch(() => null);
-  if (!browser) { console.log(`${name}: not on this Mac, NOT TESTED`); continue; }
-  console.log(`${name} ${browser.version()}`);
-  for (const [what, { run, fixed }] of Object.entries(cases)) {
+  if (!browser) return [`${name}: not on this Mac, NOT TESTED`];
+  const lines = [`${name} ${browser.version()}`];
+  for (const [what, { run, fixed, same, options = "" }] of Object.entries(cases)) {
+    if (!what.includes(only)) continue;
     const got = [];
     for (const on of [false, true]) {
-      const tab = await browser.newPage({ viewport: { width: 800, height: 600 } });
-      tab.on("pageerror", (e) => { console.error(e); process.exitCode = 1; });
+      const tab = await browser.newPage({ viewport: { width: 800, height: 900 } });
+      tab.setDefaultTimeout(8000);
+      tab.on("pageerror", (e) => { lines.push(`  ERROR in the page: ${e.message}`); process.exitCode = 1; });
       // Modules don't load from a file, so Playwright itself answers for a made-up address. Nothing leaves this Mac.
-      await tab.route("http://pastemath.test/**", (r) => r.fulfill(r.request().url().endsWith("/lib.js") ? { contentType: "text/javascript", body: lib } : { contentType: "text/html", body: PAGE + (on ? start : "") }));
+      await tab.route("http://pastemath.test/**", (r) => r.fulfill(r.request().url().endsWith("/lib.js") ? { contentType: "text/javascript", body: lib } : { contentType: "text/html; charset=utf-8", body: PAGE + (on ? start(options) : "") }));
       await tab.goto("http://pastemath.test/"); if (on) await tab.waitForFunction("window.off");
-      got.push(await run(tab)); await tab.close();
+      got.push(await run(tab).catch((e) => `stopped: ${e.message.split("\n")[0]}`)); await tab.close();
     }
-    const good = JSON.stringify(got[1]) === JSON.stringify(fixed); if (!good) process.exitCode = 1;
-    console.log(`  ${good ? "ok  " : "FAIL"} ${what}: without ${JSON.stringify(got[0])}, with ${JSON.stringify(got[1])}${good ? "" : `, should be ${JSON.stringify(fixed)}`}`);
+    const [without, withIt] = got.map((v) => JSON.stringify(v));
+    // Where nothing was broken, pastemath may not change anything either
+    const good = withIt === JSON.stringify(fixed) && (!same || without === withIt); if (!good) process.exitCode = 1;
+    const short = (text) => (text.length > 150 ? `${text.slice(0, 150)}…` : text);
+    lines.push(`  ${good ? "ok  " : "FAIL"} ${what}: without ${short(without)}, with ${good ? short(withIt) : `${withIt}, should be ${JSON.stringify(fixed)}`}`);
   }
   await browser.close();
-}
+  return lines;
+};
+for (const lines of await Promise.all(["chromium", "webkit", "firefox"].map(test))) console.log(lines.join("\n"));

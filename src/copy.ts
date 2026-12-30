@@ -1,7 +1,10 @@
-import { clip, FORMULA, formulaAround, holds, isDisplay, texOf, visiblePart } from "./formula";
+import { clip, FORMULA, formulaAround, holds, isDisplay, split, texOf, visiblePart } from "./formula";
 
 /** Holds text that belongs to the element itself, such as what was typed into a field. */
 const SKIPPED = "script, style, template, textarea, select, svg";
+
+/** Stands for a dollar sign of the page's own until all of the text is known. No text has this character. */
+const DOLLAR = "\uFDD0";
 
 const isSelectable = (style: CSSStyleDeclaration): boolean => style.display !== "none" && style.visibility !== "hidden" && (style.userSelect || style.getPropertyValue("-webkit-user-select")) !== "none";
 
@@ -17,6 +20,7 @@ export function readRange(range: Range): { text: string; html: string } | null {
   // Without a window of its own, so that copied pictures don't load and custom elements don't start
   const inert = top.ownerDocument.implementation.createHTMLDocument("");
   let text = "";
+  const formulas: string[] = [];
   /** Line breaks that come before the next text, if there is any. */
   let breaks = 0;
   const breakLine = (n: number) => (breaks = Math.max(breaks, n));
@@ -29,8 +33,7 @@ export function readRange(range: Range): { text: string; html: string } | null {
   const visitText = (node: Text, into: Node, parent: CSSStyleDeclaration, code: boolean) => {
     const part = clip(range, node).toString();
     if (!part) return;
-    // A dollar sign beside formulas would start another one
-    const shown = code ? part : part.replace(/\$/gu, "\\$");
+    const shown = code ? part : part.replaceAll("$", DOLLAR);
     into.appendChild(inert.createTextNode(shown));
     if (/^table(?!-c)/u.test(parent.display)) return;
     if (/^(?:pre|break-spaces)/u.test(parent.whiteSpace)) return write(shown);
@@ -44,6 +47,7 @@ export function readRange(range: Range): { text: string; html: string } | null {
     const tex = texOf(formula);
     const display = isDisplay(formula);
     const mark = display ? "$$" : "$";
+    if (tex) formulas.push(mark + tex + mark);
     const shown = tex ? mark + tex + mark : (visiblePart(formula).textContent ?? "").replace(/[\s\u200b]+/gu, "");
     if (display) breakLine(1);
     write(shown);
@@ -85,5 +89,8 @@ export function readRange(range: Range): { text: string; html: string } | null {
   const out = inert.createElement("div");
   const style = getComputedStyle(top);
   for (const child of top.childNodes) visit(child, out, style, top.closest("pre, code") !== null);
-  return { text, html: out.innerHTML };
+  // $5 stays $5. A dollar sign gets a backslash only where it would read as the start or the end of a formula
+  const found = split(text.replaceAll(DOLLAR, "$")).flatMap((part) => (typeof part === "string" ? [] : part.source));
+  const dollar = found.join() === formulas.join() ? "$" : "\\$";
+  return { text: text.replaceAll(DOLLAR, dollar), html: out.innerHTML.replaceAll(DOLLAR, dollar) };
 }
