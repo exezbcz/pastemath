@@ -64,7 +64,8 @@ export function MathBox({ name, placeholder, className, label = "Message, with p
 
 /** One answer and the message box under it. */
 export function Chat({ good, empty }: { good?: boolean; empty?: boolean }) {
-  const focus = useCallback((e: React.MouseEvent) => { if (!(e.target as Element).closest(".composer-text")) (e.currentTarget.querySelector(".composer-text [contenteditable='plaintext-only'], .composer-text textarea") as HTMLElement).focus(); }, []);
+  // A click beside the text, too, is a click into the box
+  const focus = useCallback((e: React.MouseEvent) => { if (!e.currentTarget.contains(document.activeElement)) e.currentTarget.querySelector<HTMLElement>("[contenteditable='plaintext-only'], textarea")!.focus(); }, []);
   const box = good ? <MathBox name={empty ? undefined : "answer"} placeholder="Ask ChatGPT" /> : <TodayBox name={empty ? undefined : "answer"} placeholder="Ask ChatGPT" />;
   return (
     <div className="chat">
