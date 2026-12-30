@@ -1,34 +1,28 @@
-import { film, mix, seg, Side } from "./stage";
+import { Chat } from "./chat";
+import { film, mix, Real, seg, Side } from "./stage";
 
 /*
- * The first second decides: somebody who knows nothing sees what goes wrong on the left and what they get on the right (film.md in the yap skill).
- * Every picture is a function of t, in seconds. scripts/film.mjs steps through it at 60 frames a second.
- * Put the real thing into the two sheets: import it from "@/…" and wrap it in <Real>, and give it the real output, never a drawing.
- * Wide things: className="stage stacked" puts one side above the other. A tool that shows before and after itself needs no sides, just <Real> filling the stage.
+ * A formula from an answer, copied and pasted into the message box. Every picture is a function of t, in seconds.
+ * The page is drawn after chatgpt.com, with its real sizes. The right side runs pastemath itself, the left side shows the text that was measured.
  */
-const LINES = [760, 700, 780, 460, 740, 780, 690, 520, 770, 720, 600];
-
-function Page({ marked, shown }: { marked: number; shown: number }) {
-  return (
-    <div style={{ position: "relative", padding: "84px 76px" }}>
-      <div style={{ position: "absolute", left: 56, top: 60, width: 804, height: marked, borderRadius: 14, opacity: shown, background: "rgb(0 96 255 / 0.25)" }} />
-      {LINES.map((width, i) => <div key={i} style={{ width, height: 40, marginBottom: 46, borderRadius: 10, background: "#dcdce0" }} />)}
-    </div>
-  );
-}
+const BY = 2.88;
+const PASTE = 2.9, CLEAR = 6.2, END = 7;
 
 function Scene({ t }: { t: number }) {
-  const go = seg(t, 0.5, 3); // the one action
-  const back = seg(t, 5.2, 6.6); // the hand comes home while the camera is still moving, so two moves always overlap
-  const push = seg(t, 0.4, 4.6) * (1 - seg(t, 5, 6.8)); // one slow camera move of 6%, ending where the sheets just fit
-  const shown = seg(t, 0.5, 0.8) * (1 - seg(t, 5, 5.5));
-  const cursor: [number, number] = [mix(mix(118, 618, go), 118, back), mix(mix(122, 702, go), 122, back)];
+  const mark = seg(t, 0.5, 1.4);
+  const go = seg(t, 1.6, 2.5);
+  const back = seg(t, 5.7, 6.95);
+  const pasted = t >= PASTE && t < CLEAR;
+  const focused = t >= 2.55 && t < CLEAR;
+  const x = mix(mix(mix(66, 236, mark), 176, go), 66, back), y = mix(mix(mix(112, 122, mark), 340, go), 112, back);
+  const push = mix(0.965, 1, seg(t, 1.4, 4.4) * (1 - seg(t, 5.4, 6.95)));
+  const side = (fixed: boolean) => <Real by={BY}><Chat fixed={fixed} marked={t < 2.55 ? mark : 0} pasted={pasted} focused={focused} /></Real>;
   return (
     <div className="stage" style={{ height: "100%" }}>
-      <Side label="REPLACE" note="what goes wrong" zoom={mix(0.94, 1, push)} cursor={cursor}><Page marked={mix(80, 660, go)} shown={shown} /></Side>
-      <Side label="pastemath" note="what you get" good zoom={mix(0.94, 1, push)} cursor={cursor}><Page marked={mix(80, 660, go)} shown={shown} /></Side>
+      <Side label="ChatGPT" note="copy-paste breaks" zoom={push} cursor={[x * BY, y * BY]} beam>{side(false)}</Side>
+      <Side label="pastemath" note="copy-paste works" good zoom={push} cursor={[x * BY, y * BY]} beam>{side(true)}</Side>
     </div>
   );
 }
 
-film({ Scene, duration: 7, open: 1.9 });
+film({ Scene, duration: END, open: 3.4 });

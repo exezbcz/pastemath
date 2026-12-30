@@ -40,6 +40,7 @@ export declare class Field {
     close(): void;
     /** Shows a new text, tells the page about it and remembers it for an undo. */
     private apply;
+    private get locked();
     private remember;
     /** Gives the textarea the text, in the way that React and others notice. */
     private tell;

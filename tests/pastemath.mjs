@@ -100,6 +100,23 @@ const cases = {
     run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#short"); return [(await value(tab, "#short")).length <= 20, await tab.locator("[data-pastemath=field]").count()]; },
     fixed: [true, 0], same: true,
   },
+  "a full box with formulas: pasting and typing stop where the page says": {
+    run: async (tab) => {
+      await tab.evaluate(() => (document.querySelector("#short").maxLength = 60)); await copy(tab, "#line"); await paste(tab, "#short"); await press(tab, "Meta+v"); const after = await value(tab, "#short");
+      await tab.keyboard.type("abc"); await press(tab, "Shift+Enter"); return [after, (await value(tab, "#short")) === after];
+    },
+    fixed: [(LINE + LINE).slice(0, 60), true],
+  },
+  "a box that is locked later keeps its text": {
+    run: async (tab) => {
+      await copy(tab, "#line"); await paste(tab, "#plain"); const before = await value(tab, "#plain");
+      await tab.evaluate(() => (document.querySelector("#plain").readOnly = true)); await tab.waitForTimeout(50);
+      // WebKit goes back a page on Backspace when nothing is editable, so that one is stopped after everyone has seen the key
+      if (tab.context().browser().browserType().name() === "webkit") await tab.evaluate(() => addEventListener("keydown", (e) => e.key === "Backspace" && e.preventDefault()));
+      await press(tab, "Backspace", "Meta+z", "Meta+v", "Meta+a", "Backspace", "Meta+x", "a", "Enter"); return (await value(tab, "#plain")) === before;
+    },
+    fixed: true, same: true,
+  },
   "a box with a fixed height keeps it, a growing one grows and shrinks back": {
     run: async (tab) => {
       const high = (field) => tab.evaluate((field) => document.querySelector(field).offsetHeight, field);
