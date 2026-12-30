@@ -17,10 +17,10 @@ const sites = [
 ];
 
 const questions = [
-  { q: "Can I use it in ChatGPT?", a: "No. pastemath is for people who build websites. It is not a browser extension, and ChatGPT does not use it." },
+  { q: "Can I use it in ChatGPT?", a: "No. pastemath is for people who build websites. It is not a browser extension." },
   { q: "Which formulas does it copy?", a: "The ones a page draws with KaTeX, as ChatGPT does. The LaTeX is already in the page, and pastemath puts it into the clipboard." },
   { q: "Which text boxes show the formula?", a: "Every textarea. A rich text editor such as TipTap gets clean LaTeX as text, not a drawn formula." },
-  { q: "What if the LaTeX comes from somewhere else?", a: "It stays as text, unless the same formula is on the page. Hand pastemath your KaTeX as render, and it draws that LaTeX too." },
+  { q: "What if I copy on a site without it?", a: "Then the formula is already broken when it is copied, and pastemath can't repair it." },
   { q: "Where was it tested?", a: "With real copying and pasting in Chrome's engine and in Safari's, on a Mac. Not yet in Firefox." },
 ];
 
@@ -59,9 +59,9 @@ export function Page() {
             <ul className="grid gap-x-5 gap-y-6 sm:grid-cols-3">
               {sites.map((site) => (
                 <li key={site.id} className="min-w-0">
-                  <img src={asset(`sites/${site.id}.webp`)} width={804} height={640} loading="lazy" decoding="async" className="block h-auto w-full rounded-2xl ring-1 ring-black/8" alt={`A formula selected on ${site.name}`} />
+                  <img src={asset(`sites/${site.id}.webp`)} width={804} height={541} loading="lazy" decoding="async" className="block h-auto w-full rounded-2xl ring-1 ring-black/8" alt={`A formula selected on ${site.name}`} />
                   <h3 className="mt-3">{site.name}</h3>
-                  <p className="mt-0.5 text-[15px] leading-normal wrap-anywhere text-muted-foreground">{site.pasted}</p>
+                  <p className="mt-2 rounded-2xl bg-white px-4 py-3 text-[16px] leading-normal wrap-anywhere ring-1 ring-black/8">{site.pasted}</p>
                 </li>
               ))}
             </ul>
@@ -71,7 +71,6 @@ export function Page() {
             <div>
               <h2>Your site still gets plain LaTeX</h2>
               <p className="prose-quiet mt-3">People see the formula. The textarea holds its LaTeX, so nothing changes in how you save or send it.</p>
-              <p className="prose-quiet">One Backspace deletes a whole formula, and undo brings it back.</p>
             </div>
             <Value />
           </section>
@@ -79,7 +78,7 @@ export function Page() {
           <section id="use" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
             <div>
               <h2>Add it to your site</h2>
-              <p className="prose-quiet mt-3">Call it once, with any framework. It is 8 KB, and your visitors install nothing.</p>
+              <p className="prose-quiet mt-3">Call it once, with any framework. It is 8 KB (min+gzip), and your visitors install nothing.</p>
             </div>
             <Shell className="min-w-0">
               <div className="flex h-9 items-center justify-between pr-1 pb-1 pl-3 text-[13px] font-medium">

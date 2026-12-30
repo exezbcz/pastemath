@@ -8,13 +8,13 @@ type HeroProps = { github: Ref<HTMLAnchorElement> };
 
 function Words({ github }: HeroProps) {
   return (
-    <div className="mx-auto max-w-[780px] pt-12 pb-10 text-center sm:pt-14">
+    <div className="mx-auto max-w-[780px] pt-6 pb-6 text-center sm:pt-14 sm:pb-10">
       <h1 className="text-[34px] leading-[1.08] tracking-[-0.035em] sm:text-[38px] lg:text-[48px]">Copy and paste math without breaking it</h1>
       <p className="mx-auto mt-4 max-w-[600px] text-[17px] leading-normal text-balance text-muted-foreground">pastemath is a free JavaScript library that shows pasted formulas as real math in a text box.</p>
       <div className="mx-auto mt-6 grid w-fit grid-cols-[auto_auto] justify-center gap-2">
         <a ref={github} className="button button-dark" href={REPO}><GithubLogo weight="fill" className="size-4" aria-hidden="true" />GitHub</a>
         <CopyButton className="button" text={PROMPT}>Setup prompt</CopyButton>
-        <CopyButton className="button-dashed col-span-2 gap-3" text={INSTALL}><code className="font-mono text-[13px]">{INSTALL}</code></CopyButton>
+        <CopyButton className="button-dashed col-span-2 gap-3 max-sm:hidden" text={INSTALL}><code className="font-mono text-[13px]">{INSTALL}</code></CopyButton>
       </div>
     </div>
   );

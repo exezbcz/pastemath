@@ -17,12 +17,12 @@ export function Tool() {
   const [round, setRound] = useState(0);
   const sides = [{ name: "ChatGPT", note: "copy-paste breaks" }, { name: "pastemath", note: "copy-paste works", good: true }];
   return (
-    <div className="paper rounded-[28px] px-3 pt-6 pb-5 ring-1 ring-black/6 sm:px-10 sm:pt-9 sm:pb-7 lg:px-20">
-      <div className="grid gap-x-6 gap-y-7 sm:grid-cols-2 lg:gap-x-10">
+    <div className="rounded-[28px] bg-surface px-3 pt-4 pb-5 sm:px-10 sm:pt-9 sm:pb-7 lg:px-20">
+      <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:gap-x-10">
         {columns(sides, round)}
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-muted-foreground">
-        <p className="rounded-full bg-white px-1">Try it: copy the answer and paste it into both boxes.</p>
+        <p className="text-balance">Try it: copy each answer and paste it into the box below it.</p>
         <Button size="md" onClick={() => setRound(round + 1)}>Clear both</Button>
       </div>
     </div>

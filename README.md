@@ -50,6 +50,7 @@ If it throws, the LaTeX stays as text.
 
 ## What it can't do
 
+- A formula copied on a site without pastemath, such as ChatGPT, is already broken on the clipboard. pastemath can't repair it.
 - Rich text editors, such as TipTap or ProseMirror, get clean LaTeX as text. The formula isn't drawn there.
 - Formulas that a page draws without KaTeX copy as they do today, unless their MathML carries the LaTeX in an `annotation`.
 - A drawn formula can't be edited. Delete it, or change its LaTeX somewhere else and paste it again.
