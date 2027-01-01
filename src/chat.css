@@ -3,6 +3,8 @@
 .chat .katex { font-size: 1.21em; white-space: nowrap; }
 .chat-answer { text-wrap: balance; }
 .chat-answer b { font-weight: 600; }
+.chat-sent { display: flex; justify-content: flex-end; min-height: 46px; }
+.chat-bubble { max-width: 90%; padding: 10px 18px; border-radius: 22px; background: #eef4ff; overflow-wrap: anywhere; white-space: pre-wrap; }
 .composer { margin-top: auto; padding: 10px 8px; border: 1px solid rgb(0 0 0 / 0.1); border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04); cursor: text; }
 .composer-text { min-height: 78px; padding: 6px 10px 8px; }
 /* The outline of a selection is a little larger than the text, so the box needs some room around it */
@@ -10,8 +12,8 @@
 .box::placeholder, .box:empty::before { color: #75757a; opacity: 1; }
 .box:empty::before { content: attr(data-placeholder); }
 .composer-row { display: flex; align-items: center; height: 36px; padding: 0 2px 0 6px; }
-.composer-send { display: grid; place-items: center; width: 36px; height: 36px; margin-left: 14px; border-radius: 50%; background: #3b82f6; }
+.composer-send { display: grid; place-items: center; width: 36px; height: 36px; margin-left: 14px; border: 0; border-radius: 50%; background: #3b82f6; cursor: pointer; }
 
 /* Both results have to fit on the first screen of a phone */
-@media (width < 40rem) { .chat { gap: 10px; min-height: 0; padding: 12px 10px 10px; } .chat .composer { padding: 6px; border-radius: 24px; } .chat .composer-text { min-height: 52px; padding: 2px 8px 4px; } .chat .composer-row { height: 30px; } .chat .composer-send { width: 30px; height: 30px; } }
+@media (width < 40rem) { .chat .chat-answer { text-wrap: wrap; } .chat { gap: 10px; min-height: 0; padding: 12px 10px 10px; } .chat .chat-sent { min-height: 38px; } .chat .chat-bubble { padding: 6px 14px; } .chat .composer { padding: 6px; border-radius: 24px; } .chat .composer-text { min-height: 52px; padding: 2px 8px 4px; } .chat .composer-row { height: 30px; } .chat .composer-send { width: 30px; height: 30px; } }
 @media (width >= 64rem) { .chat { --text: 19px; padding: 24px 18px 16px; font-size: 19px; line-height: 30px; } }

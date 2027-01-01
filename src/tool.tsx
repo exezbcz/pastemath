@@ -22,7 +22,7 @@ export function Tool() {
         {columns(sides, round)}
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-muted-foreground">
-        <p className="text-balance">Try it: copy each answer and paste it into the box below it.</p>
+        <p className="text-balance">Try it: copy each answer, paste it into the box and send it.</p>
         <Button size="md" onClick={() => setRound(round + 1)}>Clear both</Button>
       </div>
     </div>

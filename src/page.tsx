@@ -21,6 +21,7 @@ const questions = [
   { q: "Can I use it in ChatGPT?", a: "No. It is for sites that you build. A formula copied on a site without pastemath is already broken, and pastemath can't repair it." },
   { q: "Which formulas does it copy?", a: "The ones a page draws with KaTeX, as ChatGPT does. The LaTeX is already in the page, and pastemath puts it into the clipboard." },
   { q: "Which text boxes show the formula?", a: "Every textarea, also one that is added later. A rich text editor gets the LaTeX as text." },
+  { q: "Does it draw the message after it is sent?", a: "Your site does that. The message is plain LaTeX, so the code that draws your answers can draw it too, as in the chat above." },
   { q: "Where was it tested?", a: "With real copying and pasting in Chrome's engine and in Safari's, on a Mac. Not yet on a phone or in Firefox." },
 ];
 

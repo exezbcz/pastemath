@@ -1,8 +1,9 @@
 import "katex/dist/katex.min.css";
 import "./chat.css";
-import { useCallback, useEffect, useLayoutEffect, useRef, type ClipboardEvent as Paste, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent as Paste, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { readRange } from "./copy";
+import { split } from "./formula";
 import formulas from "./formulas.json";
 import { pastemath } from "./pastemath";
 
@@ -60,21 +61,43 @@ export function MathBox({ name, placeholder, className, label = "Message, with p
   );
 }
 
-/** One answer and the message box under it. */
+/** The page's formulas by their LaTeX, so that it can draw a message without loading KaTeX. */
+const DRAWN = new Map(Object.values(formulas).flatMap(({ html }) => [...html.matchAll(/<span class="katex">[^]*?<annotation[^>]*>([^]*?)<\/annotation>[^]*?(?=[,.?]<\/span>)/gu)].map(([math, tex]) => [tex!, math] as const)));
+
+/** A sent message. On the right it is LaTeX, and the page draws it as it draws an answer. */
+const Sent = ({ text, good }: { text: string; good?: boolean }) => good ? split(text).map((part, i) => {
+  const math = typeof part === "string" ? undefined : DRAWN.get(part.tex);
+  return math ? <span key={i} dangerouslySetInnerHTML={{ __html: math }} /> : typeof part === "string" ? part : part.source;
+}) : text;
+
+/** An answer, a message that was sent, and the box for the next one. */
 export function Chat({ good, empty }: { good?: boolean; empty?: boolean }) {
+  const composer = useRef<HTMLDivElement>(null);
+  const [sent, setSent] = useState<string>();
   // A click beside the text, too, is a click into the box
   const focus = useCallback((e: React.MouseEvent) => { if (!e.currentTarget.contains(document.activeElement)) e.currentTarget.querySelector<HTMLElement>("[contenteditable='plaintext-only'], textarea")!.focus(); }, []);
+  const send = () => {
+    const box = composer.current!.querySelector<HTMLElement>(good ? "textarea" : ".box")!;
+    const text = (box instanceof HTMLTextAreaElement ? box.value : box.innerText).trim();
+    if (!text) return;
+    setSent(text);
+    if (box instanceof HTMLTextAreaElement) box.value = "";
+    else box.replaceChildren();
+  };
+  const keys = (e: React.KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } };
   const box = good ? <MathBox name={empty ? undefined : "answer"} placeholder="Ask ChatGPT" /> : <TodayBox name={empty ? undefined : "answer"} placeholder="Ask ChatGPT" />;
+  const message = sent !== undefined ? <Sent text={sent} good={good} /> : empty ? null : good ? <Formula name="sent" /> : textOfFormula("sent");
   return (
     <div className="chat">
       <Formula name="answer" className="chat-answer" />
-      <div className="composer" onClick={focus}>
-        <div className="composer-text">{box}</div>
-        <div className="composer-row" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#0d0d0d" strokeWidth="1.9" strokeLinecap="round"><path d="M11 3v16M3 11h16" /></svg>
+      <div className="chat-sent">{message && <div className="chat-bubble">{message}</div>}</div>
+      <div ref={composer} className="composer" onClick={focus}>
+        <div className="composer-text" onKeyDown={keys}>{box}</div>
+        <div className="composer-row">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#0d0d0d" strokeWidth="1.9" strokeLinecap="round"><path d="M11 3v16M3 11h16" /></svg>
           <span className="flex-1" />
-          <svg width="18" height="22" viewBox="0 0 20 24" fill="none" stroke="#0d0d0d" strokeWidth="1.8" strokeLinecap="round"><rect x="6" y="2" width="8" height="13" rx="4" /><path d="M2.5 11.5a7.5 7.5 0 0 0 15 0M10 19v3" /></svg>
-          <span className="composer-send"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 16.5v-13M4.5 9 10 3.5 15.5 9" /></svg></span>
+          <svg aria-hidden="true" width="18" height="22" viewBox="0 0 20 24" fill="none" stroke="#0d0d0d" strokeWidth="1.8" strokeLinecap="round"><rect x="6" y="2" width="8" height="13" rx="4" /><path d="M2.5 11.5a7.5 7.5 0 0 0 15 0M10 19v3" /></svg>
+          <button type="button" className="composer-send" aria-label="Send" onClick={send}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 16.5v-13M4.5 9 10 3.5 15.5 9" /></svg></button>
         </div>
       </div>
     </div>

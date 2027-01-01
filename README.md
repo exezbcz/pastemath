@@ -1,5 +1,7 @@
 # pastemath
 
+The math copy-paste ChatGPT is missing, for the AI chat you build.
+
 Copy a formula from a web page, paste it into a text box, and it falls apart: the powers and the root are gone, and often everything is there twice. On a site with pastemath, it is copied as LaTeX and shows as math again in the box.
 
 ![The same sentence pasted into two message boxes. On the left, a²+b²=c² arrives as a2+b2=c2a2+b2=c2. On the right it is still a formula.](public/card.png)
@@ -30,8 +32,9 @@ useEffect(() => pastemath(), []);
 
 - **Copying.** A selection with [KaTeX](https://katex.org) formulas in it is copied as text with LaTeX: `The roots of $ax^2+bx+c=0$ are`. Formulas on their own line get `$$`. Everything else in the selection copies as before.
 - **Selecting.** A selection in text with formulas gets one clean outline, drawn by [textglide](https://github.com/exezbcz/textglide), instead of a box around every letter. A formula is in it as a whole, because it also copies as a whole. Other selections stay as they are.
-- **Pasting.** When LaTeX is pasted into a `<textarea>`, the formulas are drawn. People type around them, one Backspace deletes a whole formula, and undo brings it back.
+- **Pasting.** When LaTeX is pasted into a `<textarea>`, the formulas are drawn. People type around them, one Backspace deletes a whole formula, and undo brings it back. A formula wider than the box gets smaller to fit.
 - **Your code sees plain text.** `textarea.value` is always the LaTeX, `input` events fire as usual, and Enter still reaches your own key handler. Setting `value` works too, for example to empty the box after sending.
+- **Sent messages are yours to draw.** They hold LaTeX, so the code that draws your answers can draw them too.
 
 A textarea without a formula in it is never touched.
 
