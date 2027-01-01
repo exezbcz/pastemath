@@ -459,6 +459,15 @@ const cases = {
     },
     fixed: [true, true],
   },
+  "a formula in a sentence that is far too wide scrolls, until there is room for it": {
+    options: "{ render: (tex, element) => { const wide = element.appendChild(document.createElement('b')); wide.textContent = 'm'; wide.style.cssText = 'display:inline-block;width:100em'; } }",
+    run: async (tab) => {
+      const look = () => tab.evaluate(() => { const layer = document.querySelector("[data-pastemath=field]"), box = layer?.querySelector("[data-pastemath]"); if (!box) return null; box.scrollLeft = 9999; return [box.scrollLeft > 50, box.getBoundingClientRect().right <= layer.getBoundingClientRect().right]; });
+      await tab.click("#plain"); await drop(tab, "#plain", { "text/plain": "so $w$ is" }); const narrow = await look();
+      await tab.evaluate(() => (document.querySelector("#plain").style.width = "2000px")); await tab.waitForTimeout(100); return [narrow, await look(), await value(tab, "#plain")];
+    },
+    fixed: [[true, true], [false, true], "so $w$ is"],
+  },
   "undo doesn't bring back what was sent": {
     run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Enter", "Meta+z"); return [await value(tab, "#chat"), JSON.parse(await tab.locator("#sent").innerText()).length]; },
     fixed: ["", 1],

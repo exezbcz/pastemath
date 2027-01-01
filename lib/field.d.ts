@@ -45,6 +45,8 @@ export declare class Field {
     /** Closes the layer. The last line needs something in it to be a line. */
     private readonly end;
     private left;
+    /** Formulas in a sentence that scroll, because they are too wide even at their smallest. */
+    private readonly scrolling;
     /** The width that the formulas were made to fit. */
     private fitted;
     constructor(area: HTMLTextAreaElement, draw: Draw, learn: (data: DataTransfer) => void, closed: (past?: Past) => void, past?: Past);

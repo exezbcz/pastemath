@@ -17,6 +17,9 @@ export function keysOf(event: KeyboardEvent): -1 | 0 | 1 {
   return name === "z" && !event.shiftKey ? -1 : 1;
 }
 
+/** For a formula that scrolls by itself. */
+const SCROLLS = { display: "inline-block", "max-width": "100%", overflow: "auto hidden", "vertical-align": "middle" };
+
 /** Takes no room and is not part of the text. Beside a formula, a caret needs some text to be in. */
 const GAP = "\u200B";
 
@@ -52,6 +55,8 @@ export class Field {
   /** Closes the layer. The last line needs something in it to be a line. */
   private readonly end: HTMLElement;
   private left = "";
+  /** Formulas in a sentence that scroll, because they are too wide even at their smallest. */
+  private readonly scrolling = new WeakSet<Element>();
   /** The width that the formulas were made to fit. */
   private fitted = 0;
 
@@ -227,10 +232,20 @@ export class Field {
     const room = layer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const scale = layer.getBoundingClientRect().width / layer.offsetWidth || 1;
     const formulas = [...layer.querySelectorAll<HTMLElement>(":scope > [data-pastemath]")];
-    for (const formula of formulas) formula.style.removeProperty("font-size");
+    for (const formula of formulas) {
+      formula.style.removeProperty("font-size");
+      if (this.scrolling.delete(formula)) for (const name of Object.keys(SCROLLS)) formula.style.removeProperty(name);
+    }
     // All are measured before the first one changes, so that the page is laid out once
     const widths = formulas.map((f) => (f.style.display ? f.scrollWidth : Math.max(0, ...[...f.getClientRects()].map((r) => r.width / scale))));
-    formulas.forEach((f, i) => widths[i]! > room + 1 && f.style.setProperty("font-size", `${Math.max(SMALLEST, Math.floor((room / widths[i]!) * 100) / 100)}em`));
+    for (const [i, formula] of formulas.entries()) {
+      const size = Math.floor((room / widths[i]!) * 100) / 100;
+      if (widths[i]! <= room + 1) continue;
+      formula.style.setProperty("font-size", `${Math.max(SMALLEST, size)}em`);
+      if (size >= SMALLEST || formula.style.display) continue;
+      this.scrolling.add(formula);
+      for (const [name, value] of Object.entries(SCROLLS)) formula.style.setProperty(name, value);
+    }
   }
 
   private get locked(): boolean {
