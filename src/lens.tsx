@@ -1,15 +1,16 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { codeOf, Formula, type Name } from "@/chat";
-import "./backgrounds.css";
+import "./lens.css";
 
 /** Mostly formulas that are about as wide as their code, so that the circle has no holes. */
 const names: Name[] = ["quote", "energy", "binomial", "bayes", "trig", "pythagoras", "options", "series", "log", "roots", "gas", "variance", "parabola", "euler", "interest", "distance", "circle"];
-const rows = Array.from({ length: 9 }, (_, row) => Array.from({ length: 15 }, (_, i) => names[(row * 5 + i) % names.length]!));
+/** `many` in each row, and 15 rows. */
+const rows = (many: number) => Array.from({ length: 15 }, (_, row) => Array.from({ length: many }, (_, i) => names[(row * 5 + i) % names.length]!));
 
 /** Each place is as wide as the code and the math of it, so that both layers lie exactly on each other. */
-const Field = memo(({ drawn }: { drawn?: boolean }) => (
+const Field = memo(({ many, drawn }: { many: number; drawn?: boolean }) => (
   <div className="field">
-    {rows.map((row, i) => <div key={i} style={{ marginLeft: -((i * 97) % 210) }}>{row.map((name, n) => <span key={n}><i className={drawn ? "invisible" : ""}>{codeOf(name)}</i>{drawn && <Formula name={name} />}</span>)}</div>)}
+    {rows(many).map((row, i) => <div key={i} style={{ marginLeft: -((i * 97) % 210) }}>{row.map((name, n) => <span key={n}><i className={drawn ? "invisible" : ""}>{codeOf(name)}</i>{drawn && <Formula name={name} />}</span>)}</div>)}
   </div>
 ));
 
@@ -17,12 +18,12 @@ const Field = memo(({ drawn }: { drawn?: boolean }) => (
 export function Lens() {
   const root = useRef<HTMLDivElement>(null);
   // The code comes once the page runs, so it is no text of the page, and the math with the first move of a mouse
-  const [there, setThere] = useState(false), [used, setUsed] = useState(false);
+  const [many, setMany] = useState(0), [used, setUsed] = useState(false);
   useEffect(() => {
-    setThere(true);
+    setMany(Math.ceil(innerWidth / 160) + 3);
     const follow = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
-      const box = root.current!.getBoundingClientRect(), on = e.target instanceof Element && !!e.target.closest("#top") && e.clientY < box.bottom + 40;
+      const box = root.current!.getBoundingClientRect(), on = e.target instanceof Element && !!e.target.closest("#top") && !e.target.closest("#try");
       root.current!.toggleAttribute("data-on", on);
       if (!on) return;
       setUsed(true);
@@ -35,10 +36,10 @@ export function Lens() {
     return () => { removeEventListener("pointermove", follow); document.documentElement.removeEventListener("pointerleave", leave); };
   }, []);
   return (
-    <div ref={root} className="back back-lens" aria-hidden="true">
-      {there && <Field />}
-      <div className="lens blur"><div>{used && <Field />}</div></div>
-      <div className="lens"><div>{used && <Field drawn />}</div></div>
+    <div ref={root} className="back-lens" aria-hidden="true">
+      {many > 0 && <Field many={many} />}
+      <div className="lens blur"><div>{used && <Field many={many} />}</div></div>
+      <div className="lens"><div>{used && <Field many={many} drawn />}</div></div>
     </div>
   );
 }

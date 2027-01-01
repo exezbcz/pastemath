@@ -1,0 +1,20 @@
+/* Code everywhere, and math around the mouse, see lens.tsx. The circles move, and what is in them moves back, so the formulas lie still */
+.back-lens { --r: 200px; position: absolute; z-index: -1; inset: 0 0 auto; height: 620px; overflow: hidden; container-type: size; pointer-events: none; user-select: none; -webkit-user-select: none;
+  /* Free around the words, and it fades out beside the chats */
+  mask: radial-gradient(480px 300px at 50% 170px, transparent 64%, #000 100%), linear-gradient(#000 300px, transparent); mask-composite: intersect; }
+.field { position: absolute; inset: 0; color: rgb(0 0 0 / 0.17); font: 15px/42px -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; white-space: nowrap; }
+.field > div { display: flex; gap: 24px; height: 42px; }
+.field > div > span { display: grid; place-items: center; }
+.field > div > span > * { grid-area: 1 / 1; font-style: normal; }
+.field .katex { font-size: 1.4em; }
+.lens { position: absolute; top: 0; left: 0; width: calc(var(--r) * 2); height: calc(var(--r) * 2); overflow: hidden; opacity: 0; transform: translate(calc(var(--x, 0px) - var(--r)), calc(var(--y, 0px) - var(--r))); transition: opacity 0.3s; mask: radial-gradient(circle closest-side, #000 62%, transparent 84%); }
+.lens > div { position: absolute; top: 0; left: 0; width: 100cqw; height: 100cqh; transform: translate(calc(var(--r) - var(--x, 0px)), calc(var(--r) - var(--y, 0px))); }
+.lens .field { color: var(--foreground); }
+/* This one covers the code and shows it blurred. It is a little larger, so no math lies on sharp code */
+.lens.blur { background: var(--background); mask: radial-gradient(circle closest-side, #000 84%, transparent); }
+.lens.blur .field { color: rgb(0 0 0 / 0.14); filter: blur(5px); }
+[data-on] > .lens { opacity: 1; }
+.back-lens > .field { animation: appear 0.8s backwards; }
+@keyframes appear { from { opacity: 0; } }
+/* Phones and tablets have no room beside the words, and no mouse */
+@media (width < 64rem) { .back-lens { display: none; } }
