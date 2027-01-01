@@ -468,6 +468,39 @@ const cases = {
     },
     fixed: [[true, true], [false, true], "so $w$ is"],
   },
+  "a selection reads as LaTeX, for a quote, and words alone as they are": {
+    run: async (tab) => {
+      const read = (from, to) => tab.evaluate(([from, to]) => { const range = document.createRange(); range.setStartBefore(document.querySelector(from)); range.setEndAfter(document.querySelector(to)); getSelection().removeAllRanges(); getSelection().addRange(range); return window.math ? math.selectedText() : getSelection().toString(); }, [from, to]);
+      const all = [await read("#line .katex", "#line .katex"), await read(".katex-display", "#after"), await read("#words", "#words")];
+      return [...all, await tab.evaluate(() => { getSelection().removeAllRanges(); return window.math ? math.selectedText() : ""; })];
+    },
+    fixed: ["$ax^2+bx+c=0$", `$$${QUADRATIC}$$\n\nIt costs $5 to try.`, "Only words.", ""],
+  },
+  "a quote and a sent message are drawn, and copy as LaTeX again": {
+    run: async (tab) => {
+      const seen = await tab.evaluate((text) => {
+        const box = document.body.appendChild(document.createElement("div")); box.id = "message"; box.textContent = "old";
+        if (window.math) math.drawMath(text, box); else box.textContent = text;
+        const plain = box.cloneNode(true); plain.querySelectorAll(".katex").forEach((k) => k.replaceWith("#"));
+        return [plain.textContent, box.querySelectorAll(".katex").length, box.querySelectorAll(".katex-display").length, box.querySelectorAll("img").length];
+      }, `Why \\(ax^2+bx+c=0\\) for $x$, \\$5 and $6, $nobody$ <img src=x>? $$${QUADRATIC}$$`);
+      await copy(tab, "#message"); await paste(tab, "#plain"); return [...seen, await value(tab, "#plain")];
+    },
+    fixed: ["Why # for #, $5 and $6, $nobody$ <img src=x>? #", 3, 1, 0, `Why $ax^2+bx+c=0$ for $x$, $5 and $6, \\$nobody\\$ <img src=x>?\n$$${QUADRATIC}$$`],
+  },
+  "a message that nothing on the page can draw, with `render`": {
+    run: (tab) => tab.evaluate(() => { const box = document.createElement("div"); if (!window.math) return ""; const render = (tex, element) => { if (tex === "bad") throw new Error("bad"); element.append(`[${tex}]`); }; math.drawMath("so $y^2$ or $bad$ and $y^2$", box, render); return box.textContent; }),
+    fixed: "so [y^2] or $bad$ and [y^2]",
+  },
+  "what ChatGPT copies, signed in, is drawn with `render`": {
+    options: "{ render: (tex, element) => (element.textContent = `[${tex}]`) }",
+    run: async (tab) => {
+      const tex = "c=\\sqrt{a^2+b^2}";
+      await tab.click("#plain"); await drop(tab, "#plain", { "text/plain": `so \\(${tex}\\).`, "text/html": `<span>so </span><span><span data-math-source="${tex}" data-math-display="false">\\(${tex}\\)</span></span><span>.</span>` });
+      return [await value(tab, "#plain"), await tab.evaluate(() => document.querySelector("[data-pastemath=field]")?.textContent)];
+    },
+    fixed: ["so \\(c=\\sqrt{a^2+b^2}\\).", "so [c=\\sqrt{a^2+b^2}]."],
+  },
   "undo doesn't bring back what was sent": {
     run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Enter", "Meta+z"); return [await value(tab, "#chat"), JSON.parse(await tab.locator("#sent").innerText()).length]; },
     fixed: ["", 1],
@@ -483,7 +516,7 @@ const cases = {
 };
 
 const lib = readFileSync(new URL("../lib/pastemath.js", import.meta.url), "utf8");
-const start = (options) => `<script type="module">import { pastemath } from "/lib.js"; window.off = pastemath(${options});</script>`;
+const start = (options) => `<script type="module">import * as math from "/lib.js"; window.math = math; window.off = math.pastemath(${options});</script>`;
 const only = process.argv[2] ?? "";
 
 const test = async (name) => {

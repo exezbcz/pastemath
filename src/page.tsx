@@ -18,10 +18,10 @@ const sites = [
 ];
 
 const questions = [
-  { q: "Can I use it in ChatGPT?", a: "No. It is for sites that you build. A formula copied on a site without pastemath is already broken, and pastemath can't repair it." },
+  { q: "Can I use it in ChatGPT?", a: "No. It is for sites that you build. What you copy in ChatGPT, signed in, can be drawn on your site, if you give pastemath your KaTeX." },
   { q: "Which formulas does it copy?", a: "The ones a page draws with KaTeX, as ChatGPT does. The LaTeX is already in the page, and pastemath puts it into the clipboard." },
   { q: "Which text boxes show the formula?", a: "Every textarea, also one that is added later. A rich text editor gets the LaTeX as text." },
-  { q: "Does it draw the message after it is sent?", a: "Your site does that. The message is plain LaTeX, so the code that draws your answers can draw it too, as in the chat above." },
+  { q: "Does it draw quotes and sent messages?", a: "Yes. selectedText() gives your quote button the selection as LaTeX, and drawMath() draws it. The code that draws your answers can do that too." },
   { q: "Where was it tested?", a: "With real copying and pasting in Chrome's engine and in Safari's, on a Mac. Not yet on a phone or in Firefox." },
 ];
 
@@ -55,7 +55,7 @@ export function Page() {
         <div className={wide}>
           {/* If big sites have the problem: three real pictures of it, each tried today. */}
           <section id="sites" className="mt-28">
-            <h2>ChatGPT is not the only one</h2>
+            <h2>On other sites, copied math falls apart</h2>
             <p className="prose-quiet mt-3 mb-8">I copied the blue part of each page into a rich text editor, ProseMirror. This is what was left of the formula, in Chrome on 30 December 2026.</p>
             <ul className="grid gap-x-5 gap-y-6 sm:grid-cols-3">
               {sites.map((site) => (
@@ -93,7 +93,7 @@ export function Page() {
           <section id="use" className="mt-28 grid items-start gap-x-10 gap-y-6 md:grid-cols-2">
             <div>
               <h2>Add it to your site</h2>
-              <p className="prose-quiet mt-3">Call it once, with any framework. It is 14 KB (min+gzip), and your visitors install nothing.</p>
+              <p className="prose-quiet mt-3">Call it once for copying and pasting. Quotes and sent messages take a line each. It is 14 KB (min+gzip), and your visitors install nothing.</p>
             </div>
             <Shell className="min-w-0">
               {/* On a phone the hero doesn't show it */}

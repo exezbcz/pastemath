@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { readRange } from "./copy";
 import { split } from "./formula";
 import formulas from "./formulas.json";
-import { pastemath } from "./pastemath";
+import { drawMath, pastemath, selectedText } from "./pastemath";
 
 export type Name = keyof typeof formulas;
 
@@ -32,11 +32,12 @@ export function TodayBox({ name, placeholder = "", className }: { name?: Name; p
     const html = event.clipboardData.getData("text/html");
     document.execCommand("insertText", false, html ? textOf(html) : event.clipboardData.getData("text/plain"));
   };
-  return <div className={cn("box", className)} contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Message, without pastemath" data-placeholder={placeholder} spellCheck={false} onPaste={paste}>{name && textOfFormula(name)}</div>;
+  return <div className={cn("box", className)} contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Message, without pastemath" data-placeholder={placeholder} spellCheck={false} onPaste={paste}>{name && codeOf(name)}</div>;
 }
 
-const TAGS = /<annotation[^]*?<\/annotation>|<[^>]+>/gu;
-const textOfFormula = (name: Name) => formulas[name].html.replace(TAGS, "").replaceAll("&nbsp;", " ");
+/** LaTeX the way ChatGPT writes it where it doesn't draw it: in a copy, a quote, the box and a sent message. */
+const asCode = (text: string) => split(text).map((part) => typeof part === "string" ? part : part.display ? `\\[${part.tex}\\]` : `\\(${part.tex}\\)`).join("");
+const codeOf = (name: Name) => asCode(formulas[name].text);
 
 /** Here pastemath is off, so selecting and copying are the browser's own. */
 export const Today = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={className} data-pastemath="off">{children}</div>;
@@ -61,38 +62,81 @@ export function MathBox({ name, placeholder, className, label = "Message, with p
   );
 }
 
-/** The page's formulas by their LaTeX, so that it can draw a message without loading KaTeX. */
-const DRAWN = new Map(Object.values(formulas).flatMap(({ html }) => [...html.matchAll(/<span class="katex">[^]*?<annotation[^>]*>([^]*?)<\/annotation>[^]*?(?=[,.?]<\/span>)/gu)].map(([math, tex]) => [tex!, math] as const)));
+/** A quote or a sent message. On the right its LaTeX is drawn by pastemath. */
+function Words({ text, good }: { text: string; good?: boolean }) {
+  const words = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => { if (good) drawMath(text, words.current!); else words.current!.textContent = text; }, [text, good]);
+  return <span ref={words} />;
+}
 
-/** A sent message. On the right it is LaTeX, and the page draws it as it draws an answer. */
-const Sent = ({ text, good }: { text: string; good?: boolean }) => good ? split(text).map((part, i) => {
-  const math = typeof part === "string" ? undefined : DRAWN.get(part.tex);
-  return math ? <span key={i} dangerouslySetInnerHTML={{ __html: math }} /> : typeof part === "string" ? part : part.source;
-}) : text;
+const Chip = ({ children }: { children: React.ReactNode }) => (
+  <>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.500 2.500h7a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9.800L8 13.300 6.200 11.500H4.500a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM5.300 5.700h5.400M5.300 8.300h3.400" /></svg>
+    <span className="chip-text">{children}</span>
+  </>
+);
 
-/** An answer, a message that was sent, and the box for the next one. */
+/** What is selected in an answer, and where the button for it goes. It waits for the end of a drag, as ChatGPT does. */
+function useSelected(answer: RefObject<HTMLElement | null>) {
+  const [at, setAt] = useState<{ x: number; y: number }>();
+  useEffect(() => {
+    const abort = new AbortController(), { signal } = abort;
+    let down = false;
+    const place = () => {
+      const now = getSelection(), inside = (node?: Node | null) => !!node && answer.current!.contains(node);
+      if (down) return;
+      if (!now?.rangeCount || now.isCollapsed || !inside(now.anchorNode) || !inside(now.focusNode)) return setAt(undefined);
+      const box = now.getRangeAt(0).getBoundingClientRect(), chat = answer.current!.parentElement!.getBoundingClientRect();
+      setAt({ x: box.left - chat.left, y: box.top - chat.top });
+    };
+    addEventListener("pointerdown", () => (down = true), { signal, capture: true });
+    for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => { down = false; place(); }, { signal, capture: true });
+    document.addEventListener("selectionchange", place, { signal });
+    return () => abort.abort();
+  }, [answer]);
+  return at;
+}
+
+type Message = { quote?: string; text: string };
+
+/** An answer, a message that was sent with a quote, and the box for the next one. */
 export function Chat({ good, empty }: { good?: boolean; empty?: boolean }) {
-  const composer = useRef<HTMLDivElement>(null);
-  const [sent, setSent] = useState<string>();
+  const answer = useRef<HTMLDivElement>(null), composer = useRef<HTMLDivElement>(null);
+  const [sent, setSent] = useState<Message>(), [quote, setQuote] = useState<string>();
+  const at = useSelected(answer);
+  const box = () => composer.current!.querySelector<HTMLElement>("textarea, .box")!;
   // A click beside the text, too, is a click into the box
   const focus = useCallback((e: React.MouseEvent) => { if (!e.currentTarget.contains(document.activeElement)) e.currentTarget.querySelector<HTMLElement>("[contenteditable='plaintext-only'], textarea")!.focus(); }, []);
+  const ask = () => {
+    const text = selectedText();
+    getSelection()!.removeAllRanges();
+    setQuote(good ? text : asCode(text));
+    // pastemath lays its own field over the textarea, and that one takes the focus then
+    (composer.current!.querySelector<HTMLElement>("[data-pastemath=field]") ?? box()).focus({ preventScroll: true });
+  };
   const send = () => {
-    const box = composer.current!.querySelector<HTMLElement>(good ? "textarea" : ".box")!;
-    const text = (box instanceof HTMLTextAreaElement ? box.value : box.innerText).trim();
-    if (!text) return;
-    setSent(text);
-    if (box instanceof HTMLTextAreaElement) box.value = "";
-    else box.replaceChildren();
+    const field = box(), text = (field instanceof HTMLTextAreaElement ? field.value : field.innerText).trim();
+    if (!text && !quote) return;
+    setSent({ quote, text });
+    setQuote(undefined);
+    if (field instanceof HTMLTextAreaElement) field.value = "";
+    else field.replaceChildren();
   };
   const keys = (e: React.KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } };
-  const box = good ? <MathBox name={empty ? undefined : "answer"} placeholder="Ask ChatGPT" /> : <TodayBox name={empty ? undefined : "answer"} placeholder="Ask ChatGPT" />;
-  const message = sent !== undefined ? <Sent text={sent} good={good} /> : empty ? null : good ? <Formula name="sent" /> : textOfFormula("sent");
+  const copy = (e: Paste) => { if (good || !answer.current!.contains(e.target as Node)) return; e.clipboardData.setData("text/plain", asCode(selectedText())); e.preventDefault(); };
+  const start = !sent && !empty;
   return (
-    <div className="chat">
-      <Formula name="answer" className="chat-answer" />
-      <div className="chat-sent">{message && <div className="chat-bubble">{message}</div>}</div>
+    <div className="chat" onCopy={copy}>
+      <Formula ref={answer} name="answer" className="chat-answer" />
+      {at && <button type="button" className="chat-ask" style={{ left: at.x, top: at.y }} onMouseDown={(e) => e.preventDefault()} onClick={ask}>Ask ChatGPT</button>}
+      <div className="chat-sent">
+        {start && <div className="chip"><Chip>{good ? <Formula name="quote" /> : codeOf("quote")}</Chip></div>}
+        {sent?.quote && <div className="chip"><Chip><Words text={sent.quote} good={good} /></Chip></div>}
+        {(start || sent?.text) && <div className="chat-bubble">{start ? "What is h?" : <Words text={sent!.text} good={good} />}</div>}
+      </div>
       <div ref={composer} className="composer" onClick={focus}>
-        <div className="composer-text" onKeyDown={keys}>{box}</div>
+        {quote !== undefined && <button type="button" className="chip" aria-label="Remove the quote" title="Remove the quote" onClick={() => setQuote(undefined)}><Chip><Words text={quote} good={good} /></Chip></button>}
+        <div className="composer-text" onKeyDown={keys}>{good ? <MathBox name={empty ? undefined : "quote"} placeholder="Ask ChatGPT" /> : <TodayBox name={empty ? undefined : "quote"} placeholder="Ask ChatGPT" />}</div>
         <div className="composer-row">
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#0d0d0d" strokeWidth="1.9" strokeLinecap="round"><path d="M11 3v16M3 11h16" /></svg>
           <span className="flex-1" />

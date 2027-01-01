@@ -1,19 +1,27 @@
-/* A chat in the look of chatgpt.com on 30 December 2026: its corners, lines, shadow and text sizes. */
-.chat { position: relative; display: flex; flex-direction: column; gap: 28px; min-height: 296px; padding: 22px 16px 14px; border-radius: 1rem; background: #fcfcfc; color: #0d0d0d; font: 16px/26px -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; text-align: left; }
+/* A chat in the look of chatgpt.com, signed in, on 1 January 2027: its chips, corners, lines, shadow and text sizes. */
+.chat { position: relative; display: flex; flex-direction: column; box-sizing: border-box; height: 100%; gap: 20px; padding: 22px 16px 14px; border-radius: 1rem; background: #fcfcfc; color: #0d0d0d; font: 16px/26px -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; text-align: left; }
 .chat .katex { font-size: 1.21em; white-space: nowrap; }
-.chat-answer { text-wrap: balance; }
 .chat-answer b { font-weight: 600; }
-.chat-sent { display: flex; justify-content: flex-end; min-height: 46px; }
-.chat-bubble { max-width: 90%; padding: 10px 18px; border-radius: 22px; background: #eef4ff; overflow-wrap: anywhere; white-space: pre-wrap; }
-.composer { margin-top: auto; padding: 10px 8px; border: 1px solid rgb(0 0 0 / 0.1); border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04); cursor: text; }
+.chat-ask { position: absolute; z-index: 2; margin-top: -38px; padding: 5px 9px; border: 1px solid rgb(0 0 0 / 0.1); border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); color: inherit; font-size: 14px; line-height: 20px; white-space: nowrap; cursor: pointer; }
+.chat-sent { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 7px; min-height: 87px; }
+.chat-bubble { max-width: 90%; padding: 10px 18px; border-radius: 22px; background: rgb(233 233 233 / 0.5); overflow-wrap: anywhere; white-space: pre-wrap; }
+.chip { display: flex; align-items: center; gap: 5px; box-sizing: border-box; width: fit-content; max-width: 100%; height: 34px; padding: 6px 11px 6px 8px; border: 1px solid rgb(0 0 0 / 0.1); border-radius: 14px; background: #fff; color: inherit; font-size: 14px; font-weight: 500; line-height: 20px; text-align: left; }
+.chip > svg { flex: none; opacity: 0.55; }
+/* ChatGPT cuts a quote off at the same width */
+.chip-text { max-width: 192px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .katex-display { display: inline; margin: 0; }
+button.chip { margin: 0 2px 4px; cursor: pointer; }
+.composer { margin-top: auto; padding: 10px 8px; border-radius: 26px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 2px 8px rgb(0 0 0 / 0.04), 0 4px 40px rgb(0 0 0 / 0.02); cursor: text; }
 .composer-text { min-height: 78px; padding: 6px 10px 8px; }
+/* The quote takes the room that is free below the text, so nothing moves */
+.chip + .composer-text { min-height: 40px; }
 /* The outline of a selection is a little larger than the text, so the box needs some room around it */
 .box { display: block; box-sizing: border-box; width: calc(100% + 12px); min-height: 32px; margin: -4px -6px; padding: 4px 6px; border: 0; outline: 0; background: none; color: inherit; font: var(--text, 16px)/1.5 -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; resize: none; field-sizing: content; overflow-wrap: anywhere; white-space: pre-wrap; }
 .box::placeholder, .box:empty::before { color: #75757a; opacity: 1; }
 .box:empty::before { content: attr(data-placeholder); }
 .composer-row { display: flex; align-items: center; height: 36px; padding: 0 2px 0 6px; }
-.composer-send { display: grid; place-items: center; width: 36px; height: 36px; margin-left: 14px; border: 0; border-radius: 50%; background: #3b82f6; cursor: pointer; }
+.composer-send { display: grid; place-items: center; width: 36px; height: 36px; margin-left: 14px; border: 0; border-radius: 50%; background: #000; cursor: pointer; }
 
 /* Both results have to fit on the first screen of a phone */
-@media (width < 40rem) { .chat .chat-answer { text-wrap: wrap; } .chat { gap: 10px; min-height: 0; padding: 12px 10px 10px; } .chat .chat-sent { min-height: 38px; } .chat .chat-bubble { padding: 6px 14px; } .chat .composer { padding: 6px; border-radius: 24px; } .chat .composer-text { min-height: 52px; padding: 2px 8px 4px; } .chat .composer-row { height: 30px; } .chat .composer-send { width: 30px; height: 30px; } }
-@media (width >= 64rem) { .chat { --text: 19px; padding: 24px 18px 16px; font-size: 19px; line-height: 30px; } }
+@media (width < 40rem) { .chat { gap: 8px; padding: 12px 10px 10px; } .chat .chat-sent { gap: 5px; min-height: 73px; } .chat .chip { height: 30px; } .chat .chat-bubble { padding: 6px 14px; } .chat .composer { padding: 6px; border-radius: 24px; } .chat .composer-text { min-height: 36px; padding: 2px 4px 4px 6px; } .chat .composer-row { height: 30px; } .chat .composer-send { width: 30px; height: 30px; } }
+@media (width >= 64rem) { .chat { --text: 19px; padding: 24px 18px 16px; font-size: 19px; line-height: 30px; } .chip { font-size: 16px; } .chip-text { max-width: 220px; } .chat-sent { min-height: 91px; } .composer-text { min-height: 84px; } .chip + .composer-text { min-height: 46px; } .chat-ask { font-size: 15px; } }

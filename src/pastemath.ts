@@ -17,21 +17,11 @@ export type Options = {
 /** Marks a part of the page that is left alone. */
 const OFF = "[data-pastemath=off]";
 
-/**
- * Formulas copy as LaTeX, and show as math when you paste them into a textarea. Works on the whole page,
- * for KaTeX, with fields that are added later too. Returns a function that turns it off again.
- */
-export function pastemath({ render, outline = true }: Options = {}): () => void {
-  const abort = new AbortController();
-  const { signal } = abort;
-  /** Every formula that was drawn, by its LaTeX. A field draws itself again after an undo, when the page may have changed. */
-  const drawn = new Map<string, Element>();
-  const fields = new Map<HTMLTextAreaElement, Field>();
-  /** For the textareas whose last formula was deleted, so that an undo brings it back. */
-  const pasts = new WeakMap<HTMLTextAreaElement, Past>();
-  const key = ({ tex, display }: Latex) => (display ? "$$" : "$") + tex;
+const key = ({ tex, display }: Latex) => (display ? "$$" : "$") + tex;
 
-  const draw: Draw = (latex) => {
+/** Draws a formula as the page does, or with `render`. Remembers every one in `drawn`. */
+function drawer(drawn: Map<string, Element>, render: Options["render"]): Draw {
+  return (latex) => {
     let made = drawn.get(key(latex));
     // The same formula in the page has the page's own look
     const twin = made ?? [...document.querySelectorAll(FORMULA)].find((f) => texOf(f) === latex.tex && isDisplay(f) === latex.display && !f.closest("[data-pastemath]"));
@@ -50,6 +40,46 @@ export function pastemath({ render, outline = true }: Options = {}): () => void 
     copy?.querySelector("[data-pastemath-outline]")?.remove();
     return copy ?? null;
   };
+}
+
+/** What is selected, as text with LaTeX in it. For a button that quotes it, in place of `getSelection().toString()`. */
+export function selectedText(): string {
+  const now = getSelection();
+  if (!now?.rangeCount || now.isCollapsed) return "";
+  return (readRange(now.getRangeAt(0))?.text ?? now.toString()).trim();
+}
+
+/**
+ * Shows a text in an element, with its LaTeX drawn: a quote, or a message that was sent. A formula that is
+ * on the page already needs nothing else. For others, pass the same `render` as to `pastemath`.
+ */
+export function drawMath(text: string, element: HTMLElement, render?: Options["render"]): void {
+  const draw = drawer(new Map(), render);
+  element.replaceChildren(...split(text).map((part) => {
+    if (typeof part === "string") return part.replaceAll("\\$", "$");
+    const math = draw(part);
+    if (!math || !part.display || !math.matches(".katex")) return math ?? part.source;
+    // On a line of its own, with the page's own look for that
+    const line = document.createElement("span");
+    line.className = "katex-display";
+    line.append(math);
+    return line;
+  }));
+}
+
+/**
+ * Formulas copy as LaTeX, and show as math when you paste them into a textarea. Works on the whole page,
+ * for KaTeX, with fields that are added later too. Returns a function that turns it off again.
+ */
+export function pastemath({ render, outline = true }: Options = {}): () => void {
+  const abort = new AbortController();
+  const { signal } = abort;
+  /** Every formula that was drawn, by its LaTeX. A field draws itself again after an undo, when the page may have changed. */
+  const drawn = new Map<string, Element>();
+  const fields = new Map<HTMLTextAreaElement, Field>();
+  /** For the textareas whose last formula was deleted, so that an undo brings it back. */
+  const pasts = new WeakMap<HTMLTextAreaElement, Past>();
+  const draw = drawer(drawn, render);
 
   const onCopy = (event: ClipboardEvent) => {
     if (event.defaultPrevented || !event.clipboardData) return;
