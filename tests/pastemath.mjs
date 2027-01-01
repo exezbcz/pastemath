@@ -99,7 +99,7 @@ const cases = {
   },
   "dollars that would read as a formula get a backslash": {
     run: async (tab) => { await tab.evaluate(() => (document.querySelector("#after").textContent = "Pay 5$ or 6$, or $x$.")); await copy(tab, ".katex-display", "#after"); await paste(tab, "#plain"); return [(await value(tab, "#plain")).split("\n").pop(), await drawn(tab)]; },
-    fixed: ["Pay 5\\$ or 6\\$, or \\$x\\$.", 1],
+    fixed: ["Pay 5$ or 6$, or \\$x\\$.", 1],
   },
   "code stays code, a matrix keeps its backslashes": {
     run: async (tab) => { await copy(tab, "pre", "#matrix"); await paste(tab, "#plain"); return [await value(tab, "#plain"), await drawn(tab)]; },
@@ -430,6 +430,34 @@ const cases = {
   "a part of the page that is switched off copies as it did": {
     run: async (tab) => { await tab.evaluate(() => (document.querySelector("#answer").dataset.pastemath = "off")); await copy(tab, "#line"); await tab.waitForTimeout(80); const [shapes] = await outline(tab); await paste(tab, "#rich"); return [shapes, (await value(tab, "#rich")).includes("$")]; },
     fixed: [0, false], same: true,
+  },
+  "LaTeX in a code block puts no backslash on a price": {
+    run: async (tab) => { await tab.evaluate(() => { document.querySelector("#after").textContent = "From $5 to $10."; document.querySelector("pre").textContent = "$$y^2$$"; }); await copy(tab, ".katex-display", "pre"); await paste(tab, "#plain"); return (await value(tab, "#plain")).split("\n").filter(Boolean).slice(1); },
+    fixed: ["From $5 to $10.", "$$y^2$$"],
+  },
+  "two formulas deleted in a row come back one by one": {
+    run: async (tab) => {
+      const seen = [], look = async () => seen.push(await value(tab, "#plain"));
+      await copy(tab, "#line"); await tab.click("#plain"); await drop(tab, "#plain", { "text/plain": "$ax^2+bx+c=0$$x$" }); await press(tab, "Backspace", "Backspace"); await look(); await press(tab, "Meta+z"); await look(); await press(tab, "Meta+z"); await look();
+      return seen;
+    },
+    fixed: ["", "$ax^2+bx+c=0$", "$ax^2+bx+c=0$$x$"],
+  },
+  "a long paste scrolls to the caret, as in a normal textarea": {
+    same: true,
+    run: async (tab) => {
+      const end = () => tab.evaluate(() => { const box = document.querySelector("[data-pastemath=field]") ?? document.querySelector("#fixed"); return box.scrollTop > 50 && box.scrollHeight - box.clientHeight - box.scrollTop < 16; });
+      await tab.click("#fixed"); await tab.keyboard.insertText("word\n".repeat(20)); await copy(tab, "#line"); await tab.evaluate(() => { const box = document.querySelector("#fixed"); box.scrollTop = 0; box.focus(); box.setSelectionRange(box.value.length, box.value.length); }); await press(tab, "Meta+v"); return end();
+    },
+    fixed: true,
+  },
+  "a formula wider than the box gets smaller until it fits, also when the box does": {
+    options: "{ render: (tex, element) => { const wide = element.appendChild(document.createElement('b')); wide.textContent = 'm'; wide.style.cssText = 'display:inline-block;width:45em'; } }",
+    run: async (tab) => {
+      const seen = [], look = async () => seen.push(await tab.evaluate(() => { const box = document.querySelector("[data-pastemath=field] [data-pastemath]"); return !!box && box.scrollWidth <= box.clientWidth + 1 && parseFloat(getComputedStyle(box).fontSize) < 16; }));
+      await tab.click("#plain"); await drop(tab, "#plain", { "text/plain": "$$w$$" }); await look(); await tab.evaluate(() => (document.querySelector("#plain").style.width = "500px")); await tab.waitForTimeout(100); await look(); return seen;
+    },
+    fixed: [true, true],
   },
   "undo doesn't bring back what was sent": {
     run: async (tab) => { await copy(tab, "#line"); await paste(tab, "#chat"); await press(tab, "Enter", "Meta+z"); return [await value(tab, "#chat"), JSON.parse(await tab.locator("#sent").innerText()).length]; },

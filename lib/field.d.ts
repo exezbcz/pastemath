@@ -45,6 +45,8 @@ export declare class Field {
     /** Closes the layer. The last line needs something in it to be a line. */
     private readonly end;
     private left;
+    /** The width that the formulas were made to fit. */
+    private fitted;
     constructor(area: HTMLTextAreaElement, draw: Draw, learn: (data: DataTransfer) => void, closed: (past?: Past) => void, past?: Past);
     /** Puts text where the selection is, as a paste does. */
     insert(text: string): void;
@@ -56,6 +58,10 @@ export declare class Field {
     close(past?: Past): void;
     /** Shows a new text, tells the page about it and remembers it for an undo. */
     private apply;
+    /** Scrolls to the caret, as a textarea does after a paste or an undo. */
+    private reveal;
+    /** Makes formulas that are wider than the box smaller. */
+    private fit;
     private get locked();
     private remember;
     /** Gives the textarea the text, in the way that React and others notice. */

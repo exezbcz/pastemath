@@ -20,6 +20,9 @@ export function keysOf(event: KeyboardEvent): -1 | 0 | 1 {
 /** Takes no room and is not part of the text. Beside a formula, a caret needs some text to be in. */
 const GAP = "\u200B";
 
+/** A formula that is too wide gets smaller, but not smaller than this part of its size. What is still too wide scrolls. */
+const SMALLEST = 0.5;
+
 /**
  * Shows the formulas in a textarea. A textarea can only hold text, so a layer that can be typed into lies
  * over it, with the same text and the formulas drawn. The textarea stays where it is and always holds the
@@ -49,6 +52,8 @@ export class Field {
   /** Closes the layer. The last line needs something in it to be a line. */
   private readonly end: HTMLElement;
   private left = "";
+  /** The width that the formulas were made to fit. */
+  private fitted = 0;
 
   constructor(private readonly area: HTMLTextAreaElement, private readonly draw: Draw, private readonly learn: (data: DataTransfer) => void, private readonly closed: (past?: Past) => void, past?: Past) {
     const view = area.ownerDocument.defaultView!;
@@ -157,7 +162,8 @@ export class Field {
     const end = from === to ? from + side * this.beside(from, side) : to;
     if (end === from) return false;
     const start = Math.min(from, end);
-    this.apply({ value: value.slice(0, start) + value.slice(Math.max(from, end)), from: start, to: start }, from === to);
+    // The shortest formula is $x$. Each one is a step of its own for an undo
+    this.apply({ value: value.slice(0, start) + value.slice(Math.max(from, end)), from: start, to: start }, from === to && Math.abs(end - from) < 3);
     return true;
   }
 
@@ -192,6 +198,39 @@ export class Field {
     this.remember(state, typing);
     this.show(state);
     this.tell(state.value);
+    this.reveal();
+  }
+
+  /** Scrolls to the caret, as a textarea does after a paste or an undo. */
+  private reveal(): void {
+    const { layer } = this;
+    if (!this.open || !this.focused) return;
+    const { to } = this.history[this.at]!;
+    if (to === this.last.length) return void (layer.scrollTop = layer.scrollHeight);
+    const [node, offset] = this.point(to);
+    const range = layer.ownerDocument.createRange();
+    if (node instanceof Text) {
+      range.setStart(node, Math.max(0, offset - 1));
+      range.setEnd(node, Math.min(node.length, Math.max(offset, 1)));
+    } else range.selectNode(node.childNodes[offset]!);
+    const [box, caret] = [layer.getBoundingClientRect(), range.getBoundingClientRect()];
+    if (!caret.height) return;
+    const scale = box.height / layer.offsetHeight || 1;
+    if (caret.top < box.top) layer.scrollTop -= (box.top - caret.top) / scale;
+    else if (caret.bottom > box.bottom) layer.scrollTop += (caret.bottom - box.bottom) / scale;
+  }
+
+  /** Makes formulas that are wider than the box smaller. */
+  private fit(): void {
+    const { layer } = this;
+    const style = layer.ownerDocument.defaultView!.getComputedStyle(layer);
+    const room = layer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const scale = layer.getBoundingClientRect().width / layer.offsetWidth || 1;
+    const formulas = [...layer.querySelectorAll<HTMLElement>(":scope > [data-pastemath]")];
+    for (const formula of formulas) formula.style.removeProperty("font-size");
+    // All are measured before the first one changes, so that the page is laid out once
+    const widths = formulas.map((f) => (f.style.display ? f.scrollWidth : Math.max(0, ...[...f.getClientRects()].map((r) => r.width / scale))));
+    formulas.forEach((f, i) => widths[i]! > room + 1 && f.style.setProperty("font-size", `${Math.max(SMALLEST, Math.floor((room / widths[i]!) * 100) / 100)}em`));
   }
 
   private get locked(): boolean {
@@ -255,6 +294,7 @@ export class Field {
       box.append(math);
       return box;
     });
+    const { scrollTop } = this.layer;
     this.layer.replaceChildren(...nodes, this.end);
     this.layer.normalize();
     for (const formula of this.formulas) for (const side of ["before", "after"] as const) {
@@ -263,6 +303,8 @@ export class Field {
       this.gaps.add(gap);
       formula[side](gap);
     }
+    if (this.fitted) this.fit();
+    this.layer.scrollTop = scrollTop;
     this.select(from, to);
   }
 
@@ -394,6 +436,7 @@ export class Field {
     this.edited.when = 0;
     this.show(state);
     this.tell(state.value);
+    this.reveal();
   }
 
   private paste(event: ClipboardEvent): void {
@@ -530,5 +573,8 @@ export class Field {
     const [to, is] = [area.getBoundingClientRect(), layer.getBoundingClientRect()];
     const scale = to.width / area.offsetWidth || 1;
     for (const side of ["left", "top"] as const) if (Math.abs(to[side] - is[side]) > 0.01) layer.style[side] = `${now[side] + (to[side] - is[side]) / scale}px`;
+    if (layer.offsetWidth === this.fitted) return;
+    this.fitted = layer.offsetWidth;
+    this.fit();
   }
 }

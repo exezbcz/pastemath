@@ -22,6 +22,30 @@ export function takenBy(range: Range): { top: Element | null; takes: (formula: E
   };
 }
 
+/** Which of the page's own dollar signs need a backslash, because they would read as the start or the end of a formula. $5 stays $5. */
+function misread(text: string): Set<number> {
+  const pieces = text.split(DOLLAR);
+  const escaped = new Set<number>();
+  for (;;) {
+    const before = escaped.size;
+    /** Where in the text each dollar sign of the page is. */
+    const places: number[] = [];
+    let plain = pieces[0]!;
+    for (const [i, piece] of pieces.slice(1).entries()) {
+      if (escaped.has(i)) plain += "\\";
+      places.push(plain.length);
+      plain += "$" + piece;
+    }
+    let from = 0, i = 0;
+    for (const part of split(plain)) {
+      const to = from + (typeof part === "string" ? part : part.source).length;
+      for (; i < places.length && places[i]! < to; i++) if (typeof part !== "string") escaped.add(i);
+      from = to;
+    }
+    if (escaped.size === before) return escaped;
+  }
+}
+
 /**
  * What a range copies as when a formula with LaTeX is in it, as plain and as rich text. Null when there is
  * none: then the browser's own copy is the right one. Reads the page and changes nothing in it.
@@ -33,7 +57,6 @@ export function readRange(range: Range): { text: string; html: string } | null {
   // Without a window of its own, so that copied pictures don't load and custom elements don't start
   const inert = top.ownerDocument.implementation.createHTMLDocument("");
   let text = "";
-  const formulas: string[] = [];
   /** Line breaks that come before the next text, if there is any. */
   let breaks = 0;
   const breakLine = (n: number) => (breaks = Math.max(breaks, n));
@@ -61,7 +84,6 @@ export function readRange(range: Range): { text: string; html: string } | null {
     const tex = texOf(formula);
     const display = isDisplay(formula);
     const mark = display ? "$$" : "$";
-    if (tex) formulas.push(mark + tex + mark);
     const shown = tex ? mark + tex + mark : (visiblePart(formula).textContent ?? "").replace(/[\s\u200b]+/gu, "");
     if (display) breakLine(1);
     write(shown);
@@ -97,8 +119,8 @@ export function readRange(range: Range): { text: string; html: string } | null {
   const out = inert.createElement("div");
   const style = getComputedStyle(top);
   for (const child of top.childNodes) visit(child, out, style, top.closest("pre, code") !== null);
-  // $5 stays $5. A dollar sign gets a backslash only where it would read as the start or the end of a formula
-  const found = split(text.replaceAll(DOLLAR, "$")).flatMap((part) => (typeof part === "string" ? [] : part.source));
-  const dollar = found.join() === formulas.join() ? "$" : "\\$";
-  return { text: text.replaceAll(DOLLAR, dollar), html: out.innerHTML.replaceAll(DOLLAR, dollar) };
+  const escaped = misread(text);
+  let nth = 0;
+  const finish = (part: string) => ((nth = 0), part.replaceAll(DOLLAR, () => (escaped.has(nth++) ? "\\$" : "$")));
+  return { text: finish(text), html: finish(out.innerHTML) };
 }
