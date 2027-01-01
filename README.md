@@ -4,7 +4,7 @@ Math stays math when you quote or paste it, in the AI chat you build.
 
 Copy a formula from a web page, paste it into a text box, and it falls apart: the powers and the root are gone, and often everything is there twice. ChatGPT, signed in, keeps the LaTeX, but shows it as code: in the quote, in the message box and in the sent message. On a site with pastemath, it is math in all three.
 
-![The same sentence pasted into two message boxes. On the left, a²+b²=c² arrives as a2+b2=c2a2+b2=c2. On the right it is still a formula.](public/card.png)
+![Two chats side by side. On the left, a formula that was quoted and pasted shows as LaTeX code. On the right it is still a formula.](public/card.png)
 
 Two chats made to look like ChatGPT, 30 December 2026. The right one runs pastemath in a plain textarea. ChatGPT itself doesn't use it, and its box is a rich text editor, which would get the LaTeX as text.
 

@@ -37,7 +37,7 @@ export function TodayBox({ name, placeholder = "", className }: { name?: Name; p
 
 /** LaTeX the way ChatGPT writes it where it doesn't draw it: in a copy, a quote, the box and a sent message. */
 const asCode = (text: string) => split(text).map((part) => typeof part === "string" ? part : part.display ? `\\[${part.tex}\\]` : `\\(${part.tex}\\)`).join("");
-const codeOf = (name: Name) => asCode(formulas[name].text);
+export const codeOf = (name: Name) => asCode(formulas[name].text);
 
 /** Here pastemath is off, so selecting and copying are the browser's own. */
 export const Today = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={className} data-pastemath="off">{children}</div>;
@@ -69,7 +69,7 @@ function Words({ text, good }: { text: string; good?: boolean }) {
   return <span ref={words} />;
 }
 
-const Chip = ({ children }: { children: React.ReactNode }) => (
+export const Chip = ({ children }: { children: React.ReactNode }) => (
   <>
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.500 2.500h7a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9.800L8 13.300 6.200 11.500H4.500a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM5.300 5.700h5.400M5.300 8.300h3.400" /></svg>
     <span className="chip-text">{children}</span>
@@ -96,6 +96,15 @@ function useSelected(answer: RefObject<HTMLElement | null>) {
   }, [answer]);
   return at;
 }
+
+export const ComposerRow = ({ onSend }: { onSend?: () => void }) => (
+  <div className="composer-row">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#0d0d0d" strokeWidth="1.9" strokeLinecap="round"><path d="M11 3v16M3 11h16" /></svg>
+    <span className="flex-1" />
+    <svg aria-hidden="true" width="18" height="22" viewBox="0 0 20 24" fill="none" stroke="#0d0d0d" strokeWidth="1.8" strokeLinecap="round"><rect x="6" y="2" width="8" height="13" rx="4" /><path d="M2.5 11.5a7.5 7.5 0 0 0 15 0M10 19v3" /></svg>
+    <button type="button" className="composer-send" aria-label="Send" onClick={onSend}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 16.5v-13M4.5 9 10 3.5 15.5 9" /></svg></button>
+  </div>
+);
 
 type Message = { quote?: string; text: string };
 
@@ -137,12 +146,7 @@ export function Chat({ good, empty }: { good?: boolean; empty?: boolean }) {
       <div ref={composer} className="composer" onClick={focus}>
         {quote !== undefined && <button type="button" className="chip" aria-label="Remove the quote" title="Remove the quote" onClick={() => setQuote(undefined)}><Chip><Words text={quote} good={good} /></Chip></button>}
         <div className="composer-text" onKeyDown={keys}>{good ? <MathBox name={empty ? undefined : "quote"} placeholder="Ask ChatGPT" /> : <TodayBox name={empty ? undefined : "quote"} placeholder="Ask ChatGPT" />}</div>
-        <div className="composer-row">
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#0d0d0d" strokeWidth="1.9" strokeLinecap="round"><path d="M11 3v16M3 11h16" /></svg>
-          <span className="flex-1" />
-          <svg aria-hidden="true" width="18" height="22" viewBox="0 0 20 24" fill="none" stroke="#0d0d0d" strokeWidth="1.8" strokeLinecap="round"><rect x="6" y="2" width="8" height="13" rx="4" /><path d="M2.5 11.5a7.5 7.5 0 0 0 15 0M10 19v3" /></svg>
-          <button type="button" className="composer-send" aria-label="Send" onClick={send}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 16.5v-13M4.5 9 10 3.5 15.5 9" /></svg></button>
-        </div>
+        <ComposerRow onSend={send} />
       </div>
     </div>
   );
